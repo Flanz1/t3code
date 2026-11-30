@@ -1345,6 +1345,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       markCoordinatorDraft(scopeThreadRef(group.environmentId, started.threadId), group.id);
     }
   });
+  // A pointer left on any member (a fresh start, or an archived coordinator) would stop the new
+  // draft from becoming the coordinator, so it is cleared first.
+  const startFreshCoordinator = useStableCallback(async (group: SidebarProjectSnapshot) => {
+    const pointed = group.memberProjects.filter((member) => member.coordinatorThreadId != null);
+    if (pointed.length > 0) {
+      const cleared = await updateProjectGroup(
+        pointed,
+        { coordinatorThreadId: null },
+        gt("Failed to start a fresh coordinator"),
+      );
+      if (cleared._tag !== "Success") return;
+    }
+    await startCoordinatorDraft(group);
+  });
   const openCoordinatorProject = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
     const coordinator = resolveCoordinatorThreadRef(group, threads);
@@ -1358,7 +1372,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       });
       return;
     }
-    void startCoordinatorDraft(group);
+    void startFreshCoordinator(group);
   });
   const handleProjectFolderContextMenu = useStableCallback(
     (
@@ -1397,14 +1411,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             startThreadInProjectFolder(group);
             return;
           case "fresh-coordinator":
-            void (async () => {
-              const cleared = await updateProjectGroup(
-                group.memberProjects.filter((member) => member.coordinatorThreadId != null),
-                { coordinatorThreadId: null },
-                gt("Failed to start a fresh coordinator"),
-              );
-              if (cleared._tag === "Success") await startCoordinatorDraft(group);
-            })();
+            void startFreshCoordinator(group);
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });

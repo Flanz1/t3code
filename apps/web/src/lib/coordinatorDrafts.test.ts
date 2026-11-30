@@ -13,7 +13,7 @@ const draft = scopeThreadRef(environmentId, ThreadId.make("draft-1"));
 const other = scopeThreadRef(environmentId, ThreadId.make("draft-2"));
 
 describe("coordinator drafts", () => {
-  it("keeps a mark until it is cleared, so a failed pointer write leaves it in place", () => {
+  it("keeps a mark until it is cleared", () => {
     markCoordinatorDraft(draft, "project-1");
     markCoordinatorDraft(other, "project-2");
 

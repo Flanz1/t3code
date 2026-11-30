@@ -1704,10 +1704,9 @@ export function useComposerSend(input: ComposerSendInput) {
                 coordinatorThreadId: threadIdForSend,
               },
             }).then((result) => {
-              if (result._tag === "Success") {
-                clearCoordinatorDraft(sentDraftThreadRef);
-                return;
-              }
+              // The draft is now a thread and never sends as a draft again, so the mark goes either way.
+              clearCoordinatorDraft(sentDraftThreadRef);
+              if (result._tag === "Success") return;
               toastManager.add(
                 stackedThreadToast({
                   type: "warning",
