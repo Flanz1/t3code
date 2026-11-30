@@ -38,6 +38,7 @@ export function LabsSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt("Beta")}>
+        <CoordinatorLayoutRow />
         <BoringSidebarRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
@@ -50,6 +51,31 @@ export function LabsSettingsPanel() {
         <AgentFeedbackRow />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function CoordinatorLayoutRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("coordinator-layout")}
+      devicePreference
+      description={gt(
+        "Projects in the sidebar open a coordinator thread. Project threads move to the right panel's Threads tab.",
+      )}
+      control={
+        <Switch
+          checked={settings.coordinatorLayoutEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ coordinatorLayoutEnabled: Boolean(checked) })
+          }
+          aria-label={gt("Coordinator layout")}
+        />
+      }
+    />
   );
 }
 
@@ -68,6 +94,7 @@ function BoringSidebarRow() {
       control={
         <Switch
           checked={settings.boringSidebarEnabled}
+          disabled={settings.coordinatorLayoutEnabled}
           onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
           aria-label={gt("Boring sidebar (group by project)")}
         />

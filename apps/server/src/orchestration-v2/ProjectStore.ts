@@ -8,6 +8,7 @@ import {
   ProjectScript,
   ProjectTrackedFolders,
   ThreadEnvMode,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -43,6 +44,7 @@ export const ProjectRow = Schema.Struct({
   scripts: Schema.Array(ProjectScript),
   trackedFolders: ProjectTrackedFolders,
   pinnedAt: Schema.NullOr(IsoDateTime),
+  coordinatorThreadId: Schema.NullOr(ThreadId),
   archivedAt: Schema.NullOr(IsoDateTime),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -75,6 +77,7 @@ function toShell(row: ProjectRow): OrchestrationProjectShell {
     scripts: row.scripts,
     trackedFolders: row.trackedFolders,
     pinnedAt: row.pinnedAt,
+    coordinatorThreadId: row.coordinatorThreadId,
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -134,6 +137,7 @@ export const make = Effect.gen(function* () {
         scripts_json AS "scripts",
         tracked_folders_json AS "trackedFolders",
         pinned_at AS "pinnedAt",
+        coordinator_thread_id AS "coordinatorThreadId",
         archived_at AS "archivedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt",
@@ -168,6 +172,7 @@ export const make = Effect.gen(function* () {
             scripts_json,
             tracked_folders_json,
             pinned_at,
+            coordinator_thread_id,
             archived_at,
             created_at,
             updated_at,
@@ -186,6 +191,7 @@ export const make = Effect.gen(function* () {
             ${encoded.scripts},
             ${encoded.trackedFolders},
             ${encoded.pinnedAt},
+            ${encoded.coordinatorThreadId},
             ${encoded.archivedAt},
             ${encoded.createdAt},
             ${encoded.updatedAt},
@@ -208,6 +214,7 @@ export const make = Effect.gen(function* () {
             scripts_json = excluded.scripts_json,
             tracked_folders_json = excluded.tracked_folders_json,
             pinned_at = excluded.pinned_at,
+            coordinator_thread_id = excluded.coordinator_thread_id,
             archived_at = excluded.archived_at,
             created_at = excluded.created_at,
             updated_at = excluded.updated_at,
@@ -260,6 +267,7 @@ export const make = Effect.gen(function* () {
           scripts: payload.scripts,
           trackedFolders: payload.trackedFolders ?? [],
           pinnedAt: null,
+          coordinatorThreadId: null,
           archivedAt: null,
           createdAt: payload.createdAt,
           updatedAt: payload.updatedAt,
@@ -293,6 +301,9 @@ export const make = Effect.gen(function* () {
         ...(payload.scripts === undefined ? {} : { scripts: payload.scripts }),
         ...(payload.trackedFolders === undefined ? {} : { trackedFolders: payload.trackedFolders }),
         ...(payload.pinnedAt === undefined ? {} : { pinnedAt: payload.pinnedAt }),
+        ...(payload.coordinatorThreadId === undefined
+          ? {}
+          : { coordinatorThreadId: payload.coordinatorThreadId }),
         ...(payload.archivedAt === undefined ? {} : { archivedAt: payload.archivedAt }),
         updatedAt: payload.updatedAt,
       }).pipe(mapError("apply"));

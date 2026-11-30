@@ -13289,5 +13289,21 @@
   "38785e57e9d383b9": "Dodaj projekt i przenieś",
   "47d674b1232b75b5": "{count, plural, =1 {Wyszukano pull requesty} other {Wyszukano pull requesty {count} razy}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Podjęto próbę wyszukania pull requestów} few {Podjęto {count} próby wyszukania pull requestów} other {Podjęto {count} prób wyszukania pull requestów}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Wyszukiwanie pull requestów} completed {Wyszukano pull requesty} failed {Nie udało się wyszukać pull requestów} declined {Odrzucono wyszukiwanie pull requestów} stopped {Przerwano wyszukiwanie pull requestów} other {Wyszukiwanie pull requestów}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Wyszukiwanie pull requestów} completed {Wyszukano pull requesty} failed {Nie udało się wyszukać pull requestów} declined {Odrzucono wyszukiwanie pull requestów} stopped {Przerwano wyszukiwanie pull requestów} other {Wyszukiwanie pull requestów}}",
+  "634d03cafafbf497": "Pokaż wątki projektu",
+  "10588373739ab9d9": "Wątki są dostępne tylko z poziomu wątku projektu.",
+  "570dce16bab8e386": "Dostępne z poziomu wątku projektu.",
+  "9ec32f29da764501": "Rozpocznij nowego koordynatora",
+  "c7d07a2034f14f39": "Nie udało się rozpocząć nowego koordynatora",
+  "bd55aed411f34f90": "Wczoraj",
+  "610ae494b3c2c90d": "Starsze",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Czekają na Ciebie",
+  "5023dcc432007564": "Pracuje",
+  "1ae95c0c73c8e8b1": "Rozwiązane",
+  "43f0389918ba3d40": "W tym projekcie nie ma jeszcze innych wątków.",
+  "6a8ea96954a37624": "Projekty na pasku bocznym otwierają wątek koordynatora. Wątki projektu przenoszą się do karty Wątki w prawym panelu.",
+  "39fbd83bea649f95": "Układ z koordynatorem",
+  "7895358af9667422": "beta projekty koordynator wątki prawy panel claude code pasek boczny chats projects coordinator threads",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} wątek czeka na Ciebie} few {{count} wątki czekają na Ciebie} many {{count} wątków czeka na Ciebie} other {{count} wątku czeka na Ciebie}}"
 }

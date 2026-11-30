@@ -13281,5 +13281,21 @@
   "38785e57e9d383b9": "Adicionar projeto e mover",
   "47d674b1232b75b5": "{count, plural, =1 {Pull requests buscados} other {Pull requests buscados {count} vezes}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Tentou buscar pull requests} other {Tentou buscar pull requests {count} vezes}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Pull requests buscados} failed {Falha ao buscar pull requests} declined {Busca de pull requests recusada} stopped {Busca de pull requests interrompida} other {Buscando pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Pull requests buscados} failed {Falha ao buscar pull requests} declined {Busca de pull requests recusada} stopped {Busca de pull requests interrompida} other {Buscando pull requests}}",
+  "634d03cafafbf497": "Mostrar threads do projeto",
+  "10588373739ab9d9": "As threads só estão disponíveis a partir de uma thread de projeto.",
+  "570dce16bab8e386": "Disponível a partir de uma thread de projeto.",
+  "9ec32f29da764501": "Iniciar um novo coordenador",
+  "c7d07a2034f14f39": "Falha ao iniciar um novo coordenador",
+  "bd55aed411f34f90": "Ontem",
+  "610ae494b3c2c90d": "Mais antigas",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Precisam de você",
+  "5023dcc432007564": "Trabalhando",
+  "1ae95c0c73c8e8b1": "Resolvidas",
+  "43f0389918ba3d40": "Ainda não há outras threads neste projeto.",
+  "6a8ea96954a37624": "Projetos na barra lateral abrem uma thread de coordenador. As threads do projeto vão para a aba Threads do painel direito.",
+  "39fbd83bea649f95": "Layout com coordenador",
+  "7895358af9667422": "beta projetos coordenador threads painel direito claude code barra lateral chats projects coordinator",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread precisa de você} other {{count} threads precisam de você}}"
 }

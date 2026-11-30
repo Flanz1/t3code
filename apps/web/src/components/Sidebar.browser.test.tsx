@@ -1190,3 +1190,77 @@ describe("sidebar thread card layout", () => {
     }
   });
 });
+
+describe("sidebar coordinator layout", () => {
+  async function renderCoordinatorSidebar(coordinatorThreadId: ThreadId | null) {
+    const previousSettings = getClientSettings();
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, coordinatorLayoutEnabled: true });
+    const web = {
+      ...project("web"),
+      ...(coordinatorThreadId ? { coordinatorThreadId } : {}),
+    };
+    const scratch = { ...project("scratch"), title: "Chats", isScratch: true as const };
+    vi.mocked(useProjects).mockReturnValue([web, scratch]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      threadShell(web.id, 0),
+      makeThreadFixture({
+        environmentId: EnvironmentId.make("local"),
+        id: ThreadId.make("chat-1"),
+        projectId: scratch.id,
+        title: "Loose chat",
+      }),
+    ]);
+    const handleNewThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread,
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    const screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    return {
+      screen,
+      handleNewThread,
+      web,
+      restore: () => __setClientSettingsForTests(previousSettings),
+    };
+  }
+
+  it("lists projects and chats, hides project threads, and opens a draft for a project without a coordinator", async () => {
+    const { screen, handleNewThread, web, restore } = await renderCoordinatorSidebar(null);
+    try {
+      await expect.element(screen.getByText("Loose chat")).toBeInTheDocument();
+      await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "web" }));
+      expect(handleNewThread).toHaveBeenCalledExactlyOnceWith(
+        scopeProjectRef(web.environmentId, web.id),
+      );
+    } finally {
+      await screen[Symbol.asyncDispose]();
+      restore();
+    }
+  });
+
+  it("opens the project's coordinator thread when it exists", async () => {
+    const { screen, handleNewThread, restore } = await renderCoordinatorSidebar(
+      ThreadId.make("thread-0"),
+    );
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "web" }));
+      await vi.waitFor(() =>
+        expect(screen.router!.state.location.pathname).toBe("/local/thread-0"),
+      );
+      expect(handleNewThread).not.toHaveBeenCalled();
+    } finally {
+      await screen[Symbol.asyncDispose]();
+      restore();
+    }
+  });
+});

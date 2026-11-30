@@ -9,6 +9,7 @@ import {
   type ProjectTrackedFolder,
   SCRIPT_RUN_COMMAND_PATTERN,
   type ThreadEnvMode,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";
@@ -41,6 +42,7 @@ export interface ProjectMetaUpdateCommand {
   readonly scripts?: ReadonlyArray<ProjectScript>;
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
   readonly pinned?: boolean;
+  readonly coordinatorThreadId?: ThreadId | null;
   readonly archived?: boolean;
 }
 
@@ -219,6 +221,9 @@ export function planProjectCommand(input: {
           ...(command.trackedFolders === undefined
             ? {}
             : { trackedFolders: command.trackedFolders }),
+          ...(command.coordinatorThreadId === undefined
+            ? {}
+            : { coordinatorThreadId: command.coordinatorThreadId }),
           // Repeating a pin or archive keeps the original time.
           ...(command.pinned === undefined
             ? {}

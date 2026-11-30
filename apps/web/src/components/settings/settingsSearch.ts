@@ -522,6 +522,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "coordinator-layout",
+    title: msg("Coordinator layout"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta projects coordinator threads right panel claude code sidebar chats")],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

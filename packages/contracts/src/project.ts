@@ -194,6 +194,8 @@ export const Project = Schema.Struct({
   trackedFolders: Schema.optional(ProjectTrackedFolders),
   pinnedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   archivedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  // The thread this project opens to in the coordinator layout. Optional so older servers decode.
+  coordinatorThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   deletedAt: Schema.NullOr(IsoDateTime),
@@ -254,6 +256,8 @@ export const ProjectMutation = Schema.Union([
     // Applied to the list as the server has it, so two clients' edits do not undo each other.
     trackFolders: Schema.optional(ProjectAddedFolders),
     untrackFolders: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+    // Client-only, kept off ProjectUpdatePayload so the t3_project_update tool schema is unchanged.
+    coordinatorThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   }),
   Schema.Struct({
     type: Schema.Literal("project.delete"),

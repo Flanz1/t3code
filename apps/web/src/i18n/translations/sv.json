@@ -13288,5 +13288,21 @@
   "38785e57e9d383b9": "Lägg till projekt och flytta",
   "47d674b1232b75b5": "{count, plural, =1 {Sökte efter pull requests} other {Sökte efter pull requests {count} gånger}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Försökte söka efter pull requests} other {Försökte söka efter pull requests {count} gånger}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Söker efter pull requests} completed {Sökte efter pull requests} failed {Det gick inte att söka efter pull requests} declined {Sökning efter pull requests nekades} stopped {Sökning efter pull requests stoppades} other {Söker efter pull requests}}",
+  "634d03cafafbf497": "Visa projekttrådar",
+  "10588373739ab9d9": "Trådar är bara tillgängliga från en projekttråd.",
+  "570dce16bab8e386": "Tillgänglig från en projekttråd.",
+  "9ec32f29da764501": "Starta en ny koordinator",
+  "c7d07a2034f14f39": "Det gick inte att starta en ny koordinator",
+  "bd55aed411f34f90": "Igår",
+  "610ae494b3c2c90d": "Äldre",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Behöver dig",
+  "5023dcc432007564": "Arbetar",
+  "1ae95c0c73c8e8b1": "Lösta",
+  "43f0389918ba3d40": "Inga andra trådar i det här projektet ännu.",
+  "6a8ea96954a37624": "Projekt i sidofältet öppnar en koordinatortråd. Projekttrådar flyttas till fliken Trådar i högerpanelen.",
+  "39fbd83bea649f95": "Koordinatorlayout",
+  "7895358af9667422": "beta projekt koordinator trådar högerpanel claude code sidofält chats projects coordinator threads",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} tråd behöver dig} other {{count} trådar behöver dig}}"
 }

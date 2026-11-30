@@ -13276,5 +13276,21 @@
   "38785e57e9d383b9": "Añadir proyecto y mover",
   "47d674b1232b75b5": "{count, plural, =1 {Se buscaron pull requests} other {Se buscaron pull requests {count} veces}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Se intentó buscar pull requests} other {Se intentó buscar pull requests {count} veces}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Se buscaron pull requests} failed {No se pudieron buscar pull requests} declined {Se rechazó la búsqueda de pull requests} stopped {Se detuvo la búsqueda de pull requests} other {Buscando pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Se buscaron pull requests} failed {No se pudieron buscar pull requests} declined {Se rechazó la búsqueda de pull requests} stopped {Se detuvo la búsqueda de pull requests} other {Buscando pull requests}}",
+  "634d03cafafbf497": "Mostrar hilos del proyecto",
+  "10588373739ab9d9": "Los hilos solo están disponibles desde un hilo de proyecto.",
+  "570dce16bab8e386": "Disponible desde un hilo de proyecto.",
+  "9ec32f29da764501": "Iniciar un coordinador nuevo",
+  "c7d07a2034f14f39": "No se pudo iniciar un coordinador nuevo",
+  "bd55aed411f34f90": "Ayer",
+  "610ae494b3c2c90d": "Anteriores",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Te necesitan",
+  "5023dcc432007564": "Trabajando",
+  "1ae95c0c73c8e8b1": "Resueltos",
+  "43f0389918ba3d40": "Aún no hay otros hilos en este proyecto.",
+  "6a8ea96954a37624": "Los proyectos de la barra lateral abren un hilo coordinador. Los hilos del proyecto pasan a la pestaña Hilos del panel derecho.",
+  "39fbd83bea649f95": "Diseño con coordinador",
+  "7895358af9667422": "beta proyectos coordinador hilos panel derecho claude code barra lateral chats projects coordinator",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} hilo te necesita} other {{count} hilos te necesitan}}"
 }

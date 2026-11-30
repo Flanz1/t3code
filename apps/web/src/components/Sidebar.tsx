@@ -133,7 +133,8 @@ import {
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
-import { useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { useProjectGroupUpdate, useProjectPin } from "../hooks/useProjectGroupUpdate";
+import { markCoordinatorDraft } from "../lib/coordinatorDrafts";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
@@ -223,6 +224,12 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  countCoordinatorProjectAttention,
+  filterCoordinatorSidebarThreads,
+  groupChatsByDay,
+  isCoordinatorProjectCurrent,
+  orderCoordinatorProjects,
+  resolveLiveCoordinatorThread,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -286,6 +293,10 @@ import {
   useDraftTerminalLabels,
   useSidebarDrafts,
 } from "./sidebar/SidebarDraftBlock";
+import {
+  SidebarCoordinatorHeading,
+  SidebarCoordinatorProjectRow,
+} from "./sidebar/SidebarCoordinatorProjectRow";
 import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
@@ -1031,7 +1042,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const coordinatorLayoutEnabled = useClientSettings(
+    (settings) => settings.coordinatorLayoutEnabled,
+  );
+  const boringSidebarEnabled =
+    useClientSettings((settings) => settings.boringSidebarEnabled) && !coordinatorLayoutEnabled;
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1164,6 +1179,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
+  const coordinatorProjects = coordinatorLayoutEnabled
+    ? orderCoordinatorProjects(projectGroups, threads)
+    : [];
+  const sidebarThreads = coordinatorLayoutEnabled
+    ? filterCoordinatorSidebarThreads(
+        listedThreads,
+        projectGroups.filter((project) => project.isScratch),
+      )
+    : listedThreads;
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
@@ -1313,6 +1337,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
+  const { updateProjectGroup } = useProjectGroupUpdate();
+  const startCoordinatorDraft = useStableCallback(async (group: SidebarProjectSnapshot) => {
+    const started = await handleNewThread(scopeProjectRef(group.environmentId, group.id));
+    if (started) {
+      markCoordinatorDraft(scopeThreadRef(group.environmentId, started.threadId), group.id);
+    }
+  });
+  const openCoordinatorProject = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    const coordinator = resolveLiveCoordinatorThread(group, threads);
+    if (coordinator) {
+      clearSelection();
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(coordinator.environmentId, coordinator.id)),
+      });
+      return;
+    }
+    void startCoordinatorDraft(group);
+  });
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1326,6 +1370,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt("New thread") },
+              ...(coordinatorLayoutEnabled && resolveLiveCoordinatorThread(group, threads)
+                ? [{ id: "fresh-coordinator", label: gt("Start a fresh coordinator") }]
+                : []),
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1344,6 +1391,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         switch (clicked.value) {
           case "new-thread":
             startThreadInProjectFolder(group);
+            return;
+          case "fresh-coordinator":
+            void (async () => {
+              const cleared = await updateProjectGroup(
+                group.memberProjects.filter(
+                  (member) =>
+                    member.environmentId === group.environmentId && member.id === group.id,
+                ),
+                { coordinatorThreadId: null },
+                gt("Failed to start a fresh coordinator"),
+              );
+              if (cleared._tag === "Success") await startCoordinatorDraft(group);
+            })();
             return;
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
@@ -1403,16 +1463,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads: sidebarThreads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups: coordinatorLayoutEnabled
+      ? []
+      : boringSidebarEnabled
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -2020,7 +2082,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
-  const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
+  const hasProjectFolders =
+    (projectFolders !== null && projectFolders.length > 0) || coordinatorProjects.length > 0;
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -3088,6 +3151,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKey,
   ]);
 
+  const routeShownThread =
+    routeThreadRef === null
+      ? null
+      : (threads.find(
+          (thread) =>
+            thread.environmentId === routeThreadRef.environmentId &&
+            thread.id === routeThreadRef.threadId,
+        ) ?? routeDraftThread);
+  const attentionThreads = coordinatorLayoutEnabled
+    ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent)
+    : [];
+  const chatDays = coordinatorLayoutEnabled
+    ? // oxlint-disable-next-line react/purity -- Day buckets sample the clock when the active list changes; the compiler recomputes them only then.
+      groupChatsByDay(activeThreads, Date.now())
+    : [];
+  const chatDayLabels = {
+    today: gt("Today"),
+    yesterday: gt("Yesterday"),
+    older: gt("Older"),
+  };
+
   const showJumpHints = useThreadJumpHintsVisible(keybindings, routeThreadRef);
   const draftJumpLabelById = showJumpHints
     ? new Map(
@@ -3704,6 +3788,52 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                        continue;
+                      }
+                      if (coordinatorLayoutEnabled && item.marker === "active-placeholder") {
+                        if (coordinatorProjects.length > 0) {
+                          items.push(
+                            <SidebarCoordinatorHeading
+                              key="coordinator-projects"
+                              label={gt("Projects")}
+                            />,
+                          );
+                        }
+                        for (const group of coordinatorProjects) {
+                          items.push(
+                            <SidebarCoordinatorProjectRow
+                              key={`coordinator-project:${group.projectKey}`}
+                              group={group}
+                              isCurrent={isCoordinatorProjectCurrent(group, routeShownThread)}
+                              attentionCount={countCoordinatorProjectAttention(
+                                group,
+                                attentionThreads,
+                              )}
+                              onOpen={openCoordinatorProject}
+                              onContextMenu={handleProjectFolderContextMenu}
+                            />,
+                          );
+                        }
+                        if (chatDays.length > 0) {
+                          items.push(
+                            <SidebarCoordinatorHeading
+                              key="coordinator-chats"
+                              label={gt("Chats")}
+                            />,
+                          );
+                        }
+                        for (const { day, threads: dayThreads } of chatDays) {
+                          items.push(
+                            <SidebarCoordinatorHeading
+                              key={`coordinator-chats:${day}`}
+                              label={chatDayLabels[day]}
+                              subtle
+                            />,
+                          );
+                          for (const thread of dayThreads) {
+                            items.push(renderThreadRow(thread, "active"));
+                          }
+                        }
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {

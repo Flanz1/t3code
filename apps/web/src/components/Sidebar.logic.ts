@@ -1540,3 +1540,125 @@ export function sortScopedProjectsForSidebar<
       left.id.localeCompare(right.id),
   );
 }
+
+const projectRefKey = (ref: { environmentId: string; projectId: string }) =>
+  `${ref.environmentId}:${ref.projectId}`;
+
+/** Coordinator layout: open, non-scratch projects, pinned first, then by recent thread activity. */
+export function orderCoordinatorProjects<
+  TProject extends LogicalSidebarProject & {
+    readonly isScratch?: true;
+    readonly archived: boolean;
+    readonly pinned: boolean;
+  },
+  TThread extends ScopedSidebarThread,
+>(projects: readonly TProject[], threads: readonly TThread[]): TProject[] {
+  const sorted = sortLogicalProjectsForSidebar(
+    projects.filter((project) => project.isScratch !== true && !project.archived),
+    threads,
+    "updated_at",
+  );
+  return [...sorted.filter((project) => project.pinned), ...sorted.filter((p) => !p.pinned)];
+}
+
+/** Coordinator layout keeps only scratch threads in the sidebar; project threads live in the right panel. */
+export function filterCoordinatorSidebarThreads<
+  TThread extends { readonly environmentId: string; readonly projectId: string },
+>(
+  threads: readonly TThread[],
+  scratchProjects: ReadonlyArray<{
+    memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  }>,
+): TThread[] {
+  const scratchKeys = new Set(
+    scratchProjects.flatMap((project) => project.memberProjectRefs.map(projectRefKey)),
+  );
+  return threads.filter((thread) => scratchKeys.has(projectRefKey(thread)));
+}
+
+/** The project's coordinator thread, when the pointer names a thread that still exists unarchived. */
+export function resolveLiveCoordinatorThread<
+  TThread extends {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly archivedAt: string | null;
+  },
+>(
+  project: {
+    readonly environmentId: string;
+    readonly coordinatorThreadId?: string | null | undefined;
+  },
+  threads: readonly TThread[],
+): TThread | null {
+  const id = project.coordinatorThreadId;
+  if (id == null) return null;
+  return (
+    threads.find(
+      (thread) =>
+        thread.environmentId === project.environmentId &&
+        thread.id === id &&
+        thread.archivedAt === null,
+    ) ?? null
+  );
+}
+
+/** The project row is current while its coordinator or any other of its threads is open. */
+export function isCoordinatorProjectCurrent(
+  project: {
+    readonly memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  },
+  shownThread: { readonly environmentId: string; readonly projectId: string } | null,
+): boolean {
+  if (shownThread === null) return false;
+  const key = projectRefKey(shownThread);
+  return project.memberProjectRefs.some((ref) => projectRefKey(ref) === key);
+}
+
+/** Threads of the project waiting on an approval or an answer. */
+export function countCoordinatorProjectAttention<
+  TThread extends {
+    readonly environmentId: string;
+    readonly projectId: string;
+  } & SidebarThreadStatusInput,
+>(
+  project: {
+    readonly memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  },
+  threads: readonly TThread[],
+): number {
+  const keys = new Set(project.memberProjectRefs.map(projectRefKey));
+  return threads.filter((thread) => {
+    if (!keys.has(projectRefKey(thread))) return false;
+    const status = resolveSidebarThreadStatus(thread);
+    return status === "approval" || status === "input";
+  }).length;
+}
+
+export type SidebarChatDay = "today" | "yesterday" | "older";
+
+/** Scratch chats by calendar day of last activity, newest first; empty days are left out. */
+export function groupChatsByDay<TThread extends ThreadSortInput>(
+  threads: readonly TThread[],
+  now: number,
+): Array<{ day: SidebarChatDay; threads: TThread[] }> {
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+  const buckets: Record<SidebarChatDay, TThread[]> = { today: [], yesterday: [], older: [] };
+  const sorted = threads
+    .map((thread) => ({ thread, at: getThreadSortTimestamp(thread, "updated_at") }))
+    .sort((left, right) => right.at - left.at);
+  for (const { thread, at } of sorted) {
+    const day =
+      at >= startOfToday.getTime()
+        ? "today"
+        : at >= startOfYesterday.getTime()
+          ? "yesterday"
+          : "older";
+    buckets[day].push(thread);
+  }
+  return (["today", "yesterday", "older"] as const)
+    .filter((day) => buckets[day].length > 0)
+    .map((day) => ({ day, threads: buckets[day] }));
+}
