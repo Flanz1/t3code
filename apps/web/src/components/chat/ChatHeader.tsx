@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -23,6 +23,7 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -59,6 +60,9 @@ interface ChatHeaderProps {
   onNewThreadInProject: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  /** Present only while the open thread can be settled. */
+  onSettleThread?: (() => void) | undefined;
+  settleShortcutLabel?: string | null | undefined;
 }
 
 function resolveRenameCommit(input: {
@@ -84,6 +88,8 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  onSettleThread,
+  settleShortcutLabel,
 }: ChatHeaderProps) {
   const gt = useGT();
   const activeProjectName = activeProject?.isScratch ? gt("No project") : activeProject?.title;
@@ -255,7 +261,8 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
+        // Below sm the panel toggles grow to 32px each, so they need more room.
+        rightPanelOpen ? "pr-10" : "pr-28 sm:pr-24",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
@@ -410,6 +417,29 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {onSettleThread ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              aria-label={gt("Settle thread")}
+              onClick={onSettleThread}
+            />
+          }
+          label={
+            settleShortcutLabel
+              ? gt("Settle thread ({shortcut})", { shortcut: settleShortcutLabel })
+              : gt("Settle thread")
+          }
+          side="bottom"
+        >
+          <CheckIcon aria-hidden />
+          <span className="max-sm:hidden">
+            <T>Settle</T>
+          </span>
+        </SharedTooltipTrigger>
+      ) : null}
     </div>
   );
 });
