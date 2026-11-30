@@ -20,7 +20,11 @@ import {
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeTime } from "../RelativeTime";
 import { ThreadRowLeadingStatus } from "../ThreadStatusIndicators";
-import { groupProjectThreads, type ProjectThreadGroup } from "./ProjectThreadsPanel.logic";
+import {
+  entityKey,
+  groupProjectThreads,
+  type ProjectThreadGroup,
+} from "./ProjectThreadsPanel.logic";
 
 const GROUP_LABELS = {
   "needs-you": msg("Needs you"),
@@ -92,7 +96,6 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
       ? []
       : projects.filter(
           (candidate) =>
-            candidate.environmentId === threadRef.environmentId &&
             deriveLogicalProjectKeyFromSettings(candidate, groupingSettings) === groupKey,
         );
   const threads = useThreadShellsForProjectRefs(
@@ -101,10 +104,14 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
       : members.map((member) => scopeProjectRef(member.environmentId, member.id)),
   );
   const groups = groupProjectThreads({
-    threads: threads.filter((thread) => thread.environmentId === threadRef.environmentId),
-    projectIds: new Set(members.map((member) => member.id)),
-    coordinatorThreadIds: new Set(
-      members.flatMap((member) => (member.coordinatorThreadId ? [member.coordinatorThreadId] : [])),
+    threads,
+    projectKeys: new Set(members.map((member) => entityKey(member.environmentId, member.id))),
+    coordinatorThreadKeys: new Set(
+      members.flatMap((member) =>
+        member.coordinatorThreadId
+          ? [entityKey(member.environmentId, member.coordinatorThreadId)]
+          : [],
+      ),
     ),
   });
   return (

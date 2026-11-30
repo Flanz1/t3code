@@ -32,19 +32,20 @@ export function markCoordinatorDraft(threadRef: ScopedThreadRef, projectId: stri
   }
 }
 
-/** The project a sent draft thread coordinates, if it was opened from a project row. Clears the mark. */
-export function takeCoordinatorDraftProject(threadRef: ScopedThreadRef): ScopedProjectRef | null {
-  const drafts = readCoordinatorDrafts();
-  const key = scopedThreadKey(threadRef);
-  const projectId = drafts[key];
+/** The project a draft thread was opened to coordinate, if it came from a project row. */
+export function peekCoordinatorDraftProject(threadRef: ScopedThreadRef): ScopedProjectRef | null {
+  const projectId = readCoordinatorDrafts()[scopedThreadKey(threadRef)];
   if (projectId === undefined) return null;
-  const rest = { ...drafts };
-  delete rest[key];
+  return scopeProjectRef(threadRef.environmentId, projectId as ScopedProjectRef["projectId"]);
+}
+
+export function clearCoordinatorDraft(threadRef: ScopedThreadRef): void {
+  const rest = { ...readCoordinatorDrafts() };
+  delete rest[scopedThreadKey(threadRef)];
   try {
     if (Object.keys(rest).length === 0) removeLocalStorageItem(COORDINATOR_DRAFTS_STORAGE_KEY);
     else setLocalStorageItem(COORDINATOR_DRAFTS_STORAGE_KEY, rest, CoordinatorDrafts);
   } catch {
-    // The mark stays; a later send of the same thread repeats the same write.
+    // A stale mark only matters if this thread id is sent as a draft again, which it is not.
   }
-  return scopeProjectRef(threadRef.environmentId, projectId as ScopedProjectRef["projectId"]);
 }

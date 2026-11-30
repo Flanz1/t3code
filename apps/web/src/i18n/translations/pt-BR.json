@@ -13297,5 +13297,6 @@
   "6a8ea96954a37624": "Projetos na barra lateral abrem uma thread de coordenador. As threads do projeto vão para a aba Threads do painel direito.",
   "39fbd83bea649f95": "Layout com coordenador",
   "7895358af9667422": "beta projetos coordenador threads painel direito claude code barra lateral chats projects coordinator",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread precisa de você} other {{count} threads precisam de você}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread precisa de você} other {{count} threads precisam de você}}",
+  "2ffd49598f6db0c0": "Não foi possível tornar este thread o coordenador do projeto"
 }

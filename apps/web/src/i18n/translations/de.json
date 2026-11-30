@@ -13297,5 +13297,6 @@
   "6a8ea96954a37624": "Projekte in der Seitenleiste öffnen einen Koordinator-Thread. Projekt-Threads wandern in den Tab „Threads“ im rechten Panel.",
   "39fbd83bea649f95": "Koordinator-Layout",
   "7895358af9667422": "beta projekte koordinator threads rechtes panel claude code seitenleiste chats projects coordinator",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} Thread braucht dich} other {{count} Threads brauchen dich}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} Thread braucht dich} other {{count} Threads brauchen dich}}",
+  "2ffd49598f6db0c0": "Dieser Thread konnte nicht zum Koordinator des Projekts gemacht werden"
 }

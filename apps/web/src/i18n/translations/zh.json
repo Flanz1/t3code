@@ -13311,5 +13311,6 @@
   "6a8ea96954a37624": "侧边栏中的项目会打开协调器会话。项目会话会移到右侧面板的“会话”标签页。",
   "39fbd83bea649f95": "协调器布局",
   "7895358af9667422": "测试版 beta 项目 协调器 会话 右侧面板 claude code 侧边栏 聊天 projects coordinator threads",
-  "c6bfbb89c802e9ce": "{count, plural, other {{count} 个会话需要你}}"
+  "c6bfbb89c802e9ce": "{count, plural, other {{count} 个会话需要你}}",
+  "2ffd49598f6db0c0": "无法将此会话设为项目的协调器"
 }

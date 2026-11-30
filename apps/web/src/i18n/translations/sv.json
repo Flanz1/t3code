@@ -13304,5 +13304,6 @@
   "6a8ea96954a37624": "Projekt i sidofältet öppnar en koordinatortråd. Projekttrådar flyttas till fliken Trådar i högerpanelen.",
   "39fbd83bea649f95": "Koordinatorlayout",
   "7895358af9667422": "beta projekt koordinator trådar högerpanel claude code sidofält chats projects coordinator threads",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} tråd behöver dig} other {{count} trådar behöver dig}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} tråd behöver dig} other {{count} trådar behöver dig}}",
+  "2ffd49598f6db0c0": "Det gick inte att göra den här tråden till projektets koordinator"
 }

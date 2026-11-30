@@ -1,7 +1,11 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { groupProjectThreads, type ProjectThreadShell } from "./ProjectThreadsPanel.logic";
+import {
+  entityKey,
+  groupProjectThreads,
+  type ProjectThreadShell,
+} from "./ProjectThreadsPanel.logic";
 
 const projectId = ProjectId.make("project-1");
 
@@ -28,8 +32,10 @@ function thread(id: string, overrides: Partial<ProjectThreadShell> = {}): Projec
 const grouped = (threads: ProjectThreadShell[], coordinatorThreadId: string | null = "coord") =>
   groupProjectThreads({
     threads,
-    projectIds: new Set([projectId]),
-    coordinatorThreadIds: new Set(coordinatorThreadId === null ? [] : [coordinatorThreadId]),
+    projectKeys: new Set([entityKey("env-1", projectId)]),
+    coordinatorThreadKeys: new Set(
+      coordinatorThreadId === null ? [] : [entityKey("env-1", coordinatorThreadId)],
+    ),
   }).map((entry) => [entry.group, entry.threads.map((t) => t.id)]);
 
 describe("groupProjectThreads", () => {
@@ -89,6 +95,35 @@ describe("groupProjectThreads", () => {
         null,
       ),
     ).toEqual([["idle", ["newer", "older"]]]);
+  });
+
+  it("files a finished turn with a live session as idle, and a turn waiting on a child as working", () => {
+    expect(
+      grouped([
+        thread("idle-session", { runtime: { status: "idle" } as ProjectThreadShell["runtime"] }),
+        thread("waiting-on-child", {
+          runtime: { status: "running" } as ProjectThreadShell["runtime"],
+          blockedOnThreadWait: true,
+        }),
+      ]),
+    ).toEqual([
+      ["working", ["waiting-on-child"]],
+      ["idle", ["idle-session"]],
+    ]);
+  });
+
+  it("keeps threads from every environment of the project group", () => {
+    expect(
+      groupProjectThreads({
+        threads: [
+          thread("here"),
+          thread("there", { environmentId: EnvironmentId.make("env-2") }),
+          thread("coord-there", { environmentId: EnvironmentId.make("env-2") }),
+        ],
+        projectKeys: new Set([entityKey("env-1", projectId), entityKey("env-2", projectId)]),
+        coordinatorThreadKeys: new Set([entityKey("env-2", "coord-there")]),
+      }).flatMap((entry) => entry.threads.map((t) => t.id)),
+    ).toEqual(["here", "there"]);
   });
 
   it("shows a settled thread as resolved even while it needs approval", () => {

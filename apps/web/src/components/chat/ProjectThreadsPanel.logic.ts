@@ -26,29 +26,36 @@ const NEEDS_YOU: ReadonlySet<SidebarThreadStatus> = new Set([
   "failed",
   "limited",
 ]);
-const WORKING: ReadonlySet<SidebarThreadStatus> = new Set(["preparing", "working", "waiting"]);
+const WORKING: ReadonlySet<SidebarThreadStatus> = new Set(["preparing", "working"]);
 
 function projectThreadGroupOf(thread: ProjectThreadShell): ProjectThreadGroup {
   if (thread.settledOverride === "settled") return "resolved";
   const status = resolveSidebarRowStatus(thread);
   if (NEEDS_YOU.has(status)) return "needs-you";
   if (WORKING.has(status)) return "working";
+  // "waiting" is a finished turn with a live session, unless the turn still waits on a child.
+  if (status === "waiting" && thread.runtime?.status === "running") return "working";
   return "idle";
 }
 
-/** The projects' other listed threads, grouped by what they need, newest activity first. */
+export const entityKey = (environmentId: string, id: string) => `${environmentId}:${id}`;
+
+/**
+ * The projects' other listed threads, grouped by what they need, newest activity first. Keys
+ * are `entityKey(environmentId, id)` since a project group can span environments.
+ */
 export function groupProjectThreads<T extends ProjectThreadShell>(input: {
   readonly threads: ReadonlyArray<T>;
-  readonly projectIds: ReadonlySet<string>;
-  readonly coordinatorThreadIds: ReadonlySet<string>;
+  readonly projectKeys: ReadonlySet<string>;
+  readonly coordinatorThreadKeys: ReadonlySet<string>;
 }): ReadonlyArray<{ readonly group: ProjectThreadGroup; readonly threads: ReadonlyArray<T> }> {
   const byGroup = new Map<ProjectThreadGroup, T[]>(
     PROJECT_THREAD_GROUPS.map((group) => [group, []]),
   );
   for (const thread of input.threads) {
     if (
-      !input.projectIds.has(thread.projectId) ||
-      input.coordinatorThreadIds.has(thread.id) ||
+      !input.projectKeys.has(entityKey(thread.environmentId, thread.projectId)) ||
+      input.coordinatorThreadKeys.has(entityKey(thread.environmentId, thread.id)) ||
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       !isListedThreadLineage(thread.lineage)

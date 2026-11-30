@@ -13297,5 +13297,6 @@
   "6a8ea96954a37624": "Les projets de la barre latérale ouvrent une conversation coordinateur. Les conversations du projet passent dans l’onglet Conversations du panneau de droite.",
   "39fbd83bea649f95": "Disposition coordinateur",
   "7895358af9667422": "bêta projets coordinateur conversations panneau de droite claude code barre latérale chats projects coordinator threads",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} conversation vous attend} other {{count} conversations vous attendent}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} conversation vous attend} other {{count} conversations vous attendent}}",
+  "2ffd49598f6db0c0": "Impossible de faire de cette conversation le coordinateur du projet"
 }

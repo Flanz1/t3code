@@ -1576,30 +1576,44 @@ export function filterCoordinatorSidebarThreads<
   return threads.filter((thread) => scratchKeys.has(projectRefKey(thread)));
 }
 
-/** The project's coordinator thread, when the pointer names a thread that still exists unarchived. */
-export function resolveLiveCoordinatorThread<
-  TThread extends {
+/**
+ * The coordinator a project row opens, from any member's pointer, the row's own first. A pointer
+ * counts until its thread is known archived: older settled threads may not be loaded yet.
+ */
+export function resolveCoordinatorThreadRef<
+  TMember extends {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly coordinatorThreadId?: string | null | undefined;
+  },
+>(
+  group: {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly memberProjects: ReadonlyArray<TMember>;
+  },
+  threads: ReadonlyArray<{
     readonly environmentId: string;
     readonly id: string;
     readonly archivedAt: string | null;
-  },
->(
-  project: {
-    readonly environmentId: string;
-    readonly coordinatorThreadId?: string | null | undefined;
-  },
-  threads: readonly TThread[],
-): TThread | null {
-  const id = project.coordinatorThreadId;
-  if (id == null) return null;
-  return (
-    threads.find(
-      (thread) =>
-        thread.environmentId === project.environmentId &&
-        thread.id === id &&
-        thread.archivedAt === null,
-    ) ?? null
-  );
+  }>,
+): {
+  readonly environmentId: TMember["environmentId"];
+  readonly threadId: NonNullable<TMember["coordinatorThreadId"]>;
+} | null {
+  const isRow = (member: TMember) =>
+    member.environmentId === group.environmentId && member.id === group.id;
+  const members = group.memberProjects.toSorted((a, b) => Number(isRow(b)) - Number(isRow(a)));
+  for (const member of members) {
+    const threadId = member.coordinatorThreadId;
+    if (threadId == null) continue;
+    const known = threads.find(
+      (thread) => thread.environmentId === member.environmentId && thread.id === threadId,
+    );
+    if (known?.archivedAt != null) continue;
+    return { environmentId: member.environmentId, threadId };
+  }
+  return null;
 }
 
 /** The project row is current while its coordinator or any other of its threads is open. */
@@ -1614,24 +1628,32 @@ export function isCoordinatorProjectCurrent(
   return project.memberProjectRefs.some((ref) => projectRefKey(ref) === key);
 }
 
-/** Threads of the project waiting on an approval or an answer. */
-export function countCoordinatorProjectAttention<
-  TThread extends {
-    readonly environmentId: string;
-    readonly projectId: string;
-  } & SidebarThreadStatusInput,
->(
+/** Threads waiting on an approval or an answer, counted per project in one pass. */
+export function countAttentionByProject(
+  threads: ReadonlyArray<
+    { readonly environmentId: string; readonly projectId: string } & SidebarThreadStatusInput
+  >,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const thread of threads) {
+    const status = resolveSidebarThreadStatus(thread);
+    if (status !== "approval" && status !== "input") continue;
+    const key = projectRefKey(thread);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function coordinatorProjectAttention(
   project: {
     readonly memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
   },
-  threads: readonly TThread[],
+  counts: ReadonlyMap<string, number>,
 ): number {
-  const keys = new Set(project.memberProjectRefs.map(projectRefKey));
-  return threads.filter((thread) => {
-    if (!keys.has(projectRefKey(thread))) return false;
-    const status = resolveSidebarThreadStatus(thread);
-    return status === "approval" || status === "input";
-  }).length;
+  return project.memberProjectRefs.reduce(
+    (sum, ref) => sum + (counts.get(projectRefKey(ref)) ?? 0),
+    0,
+  );
 }
 
 export type SidebarChatDay = "today" | "yesterday" | "older";

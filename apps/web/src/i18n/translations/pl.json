@@ -13305,5 +13305,6 @@
   "6a8ea96954a37624": "Projekty na pasku bocznym otwierają wątek koordynatora. Wątki projektu przenoszą się do karty Wątki w prawym panelu.",
   "39fbd83bea649f95": "Układ z koordynatorem",
   "7895358af9667422": "beta projekty koordynator wątki prawy panel claude code pasek boczny chats projects coordinator threads",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} wątek czeka na Ciebie} few {{count} wątki czekają na Ciebie} many {{count} wątków czeka na Ciebie} other {{count} wątku czeka na Ciebie}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} wątek czeka na Ciebie} few {{count} wątki czekają na Ciebie} many {{count} wątków czeka na Ciebie} other {{count} wątku czeka na Ciebie}}",
+  "2ffd49598f6db0c0": "Nie udało się ustawić tego wątku jako koordynatora projektu"
 }

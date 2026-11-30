@@ -41,12 +41,13 @@ import {
   resolveSidebarFolderDot,
   sidebarFolderExpansionKeys,
   withoutRemovedCheckout,
-  countCoordinatorProjectAttention,
+  coordinatorProjectAttention,
+  countAttentionByProject,
   filterCoordinatorSidebarThreads,
   groupChatsByDay,
   isCoordinatorProjectCurrent,
   orderCoordinatorProjects,
-  resolveLiveCoordinatorThread,
+  resolveCoordinatorThreadRef,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -1975,6 +1976,13 @@ describe("coordinator layout sidebar logic", () => {
     projectKey: id,
     environmentId: "env",
     memberProjectRefs: [ref(id)],
+    memberProjects: [
+      {
+        id,
+        environmentId: "env",
+        ...(extra.coordinatorThreadId ? { coordinatorThreadId: extra.coordinatorThreadId } : {}),
+      },
+    ],
     pinned: extra.pinned ?? false,
     archived: extra.archived ?? false,
     ...(extra.isScratch ? { isScratch: true as const } : {}),
@@ -2023,17 +2031,37 @@ describe("coordinator layout sidebar logic", () => {
     expect(kept.map((entry) => entry.id)).toEqual(["a"]);
   });
 
-  it("resolves only a live coordinator", () => {
+  it("resolves a coordinator pointer unless its thread is known archived", () => {
     const withPointer = project("p", { coordinatorThreadId: "c" });
     const live = thread("c", "p", "2026-01-01T00:00:00.000Z");
-    expect(resolveLiveCoordinatorThread(withPointer, [live])?.id).toBe("c");
-    expect(resolveLiveCoordinatorThread(withPointer, [])).toBeNull();
+    expect(resolveCoordinatorThreadRef(withPointer, [live])?.threadId).toBe("c");
+    // An older settled coordinator may not be loaded yet; it still opens instead of a new draft.
+    expect(resolveCoordinatorThreadRef(withPointer, [])?.threadId).toBe("c");
     expect(
-      resolveLiveCoordinatorThread(withPointer, [
+      resolveCoordinatorThreadRef(withPointer, [
         thread("c", "p", "2026-01-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z"),
       ]),
     ).toBeNull();
-    expect(resolveLiveCoordinatorThread(project("p"), [live])).toBeNull();
+    expect(resolveCoordinatorThreadRef(project("p"), [live])).toBeNull();
+  });
+
+  it("finds a coordinator on any member of a project group, the row's own first", () => {
+    const group = {
+      ...project("a"),
+      memberProjects: [
+        { id: "b", environmentId: "env", coordinatorThreadId: "tb" },
+        { id: "a", environmentId: "env", coordinatorThreadId: null },
+      ],
+    };
+    expect(resolveCoordinatorThreadRef(group, [])?.threadId).toBe("tb");
+    const both = {
+      ...group,
+      memberProjects: [
+        { id: "b", environmentId: "env", coordinatorThreadId: "tb" },
+        { id: "a", environmentId: "env", coordinatorThreadId: "ta" },
+      ],
+    };
+    expect(resolveCoordinatorThreadRef(both, [])?.threadId).toBe("ta");
   });
 
   it("marks a project current for any of its threads", () => {
@@ -2054,14 +2082,15 @@ describe("coordinator layout sidebar logic", () => {
         runtime: null,
         ...flags,
       }) as never;
-    expect(
-      countCoordinatorProjectAttention(project("p"), [
-        waiting("a", "p", { hasPendingApprovals: true }),
-        waiting("b", "p", { hasPendingUserInput: true }),
-        waiting("c", "p", {}),
-        waiting("d", "q", { hasPendingApprovals: true }),
-      ]),
-    ).toBe(2);
+    const counts = countAttentionByProject([
+      waiting("a", "p", { hasPendingApprovals: true }),
+      waiting("b", "p", { hasPendingUserInput: true }),
+      waiting("c", "p", {}),
+      waiting("d", "q", { hasPendingApprovals: true }),
+    ]);
+    expect(coordinatorProjectAttention(project("p"), counts)).toBe(2);
+    expect(coordinatorProjectAttention(project("q"), counts)).toBe(1);
+    expect(coordinatorProjectAttention(project("r"), counts)).toBe(0);
   });
 
   it("groups chats into today, yesterday and older by last activity", () => {

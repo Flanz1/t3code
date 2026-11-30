@@ -13292,5 +13292,6 @@
   "6a8ea96954a37624": "Los proyectos de la barra lateral abren un hilo coordinador. Los hilos del proyecto pasan a la pestaña Hilos del panel derecho.",
   "39fbd83bea649f95": "Diseño con coordinador",
   "7895358af9667422": "beta proyectos coordinador hilos panel derecho claude code barra lateral chats projects coordinator",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} hilo te necesita} other {{count} hilos te necesitan}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} hilo te necesita} other {{count} hilos te necesitan}}",
+  "2ffd49598f6db0c0": "No se pudo convertir este hilo en el coordinador del proyecto"
 }

@@ -224,12 +224,13 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
-  countCoordinatorProjectAttention,
+  coordinatorProjectAttention,
+  countAttentionByProject,
   filterCoordinatorSidebarThreads,
   groupChatsByDay,
   isCoordinatorProjectCurrent,
   orderCoordinatorProjects,
-  resolveLiveCoordinatorThread,
+  resolveCoordinatorThreadRef,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -1346,12 +1347,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const openCoordinatorProject = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
-    const coordinator = resolveLiveCoordinatorThread(group, threads);
+    const coordinator = resolveCoordinatorThreadRef(group, threads);
     if (coordinator) {
       clearSelection();
       void router.navigate({
         to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(coordinator.environmentId, coordinator.id)),
+        params: buildThreadRouteParams(
+          scopeThreadRef(coordinator.environmentId, coordinator.threadId),
+        ),
       });
       return;
     }
@@ -1370,7 +1373,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt("New thread") },
-              ...(coordinatorLayoutEnabled && resolveLiveCoordinatorThread(group, threads)
+              ...(coordinatorLayoutEnabled &&
+              group.memberProjects.some((member) => member.coordinatorThreadId != null)
                 ? [{ id: "fresh-coordinator", label: gt("Start a fresh coordinator") }]
                 : []),
               { id: "copy-path", label: gt("Copy path") },
@@ -1395,10 +1399,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "fresh-coordinator":
             void (async () => {
               const cleared = await updateProjectGroup(
-                group.memberProjects.filter(
-                  (member) =>
-                    member.environmentId === group.environmentId && member.id === group.id,
-                ),
+                group.memberProjects.filter((member) => member.coordinatorThreadId != null),
                 { coordinatorThreadId: null },
                 gt("Failed to start a fresh coordinator"),
               );
@@ -3159,9 +3160,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             thread.environmentId === routeThreadRef.environmentId &&
             thread.id === routeThreadRef.threadId,
         ) ?? routeDraftThread);
-  const attentionThreads = coordinatorLayoutEnabled
-    ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent)
-    : [];
+  const attentionByProject = countAttentionByProject(
+    coordinatorLayoutEnabled
+      ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent)
+      : [],
+  );
   const chatDays = coordinatorLayoutEnabled
     ? // oxlint-disable-next-line react/purity -- Day buckets sample the clock when the active list changes; the compiler recomputes them only then.
       groupChatsByDay(activeThreads, Date.now())
@@ -3805,9 +3808,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key={`coordinator-project:${group.projectKey}`}
                               group={group}
                               isCurrent={isCoordinatorProjectCurrent(group, routeShownThread)}
-                              attentionCount={countCoordinatorProjectAttention(
+                              attentionCount={coordinatorProjectAttention(
                                 group,
-                                attentionThreads,
+                                attentionByProject,
                               )}
                               onOpen={openCoordinatorProject}
                               onContextMenu={handleProjectFolderContextMenu}

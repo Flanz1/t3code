@@ -13305,5 +13305,6 @@
   "6a8ea96954a37624": "Projects in the sidebar open a coordinator thread. Project threads move to the right panel's Threads tab.",
   "39fbd83bea649f95": "Coordinator layout",
   "7895358af9667422": "beta projects coordinator threads right panel claude code sidebar chats",
-  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread needs you} other {{count} threads need you}}"
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread needs you} other {{count} threads need you}}",
+  "2ffd49598f6db0c0": "Could not make this thread the project's coordinator"
 }

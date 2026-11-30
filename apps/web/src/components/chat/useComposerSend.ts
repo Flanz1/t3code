@@ -69,7 +69,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { takeCoordinatorDraftProject } from "../../lib/coordinatorDrafts";
+import { clearCoordinatorDraft, peekCoordinatorDraftProject } from "../../lib/coordinatorDrafts";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -1686,16 +1686,36 @@ export function useComposerSend(input: ComposerSendInput) {
       } else {
         turnStartSucceeded = true;
         const coordinatedProject = sentDraftThreadRef
-          ? takeCoordinatorDraftProject(sentDraftThreadRef)
+          ? peekCoordinatorDraftProject(sentDraftThreadRef)
           : null;
-        if (coordinatedProject) {
-          void updateProject({
-            environmentId: coordinatedProject.environmentId,
-            input: {
-              projectId: coordinatedProject.projectId,
-              coordinatorThreadId: threadIdForSend,
-            },
-          });
+        if (sentDraftThreadRef && coordinatedProject) {
+          // The draft may have moved to another project, or the project gained a coordinator since.
+          if (
+            activeProject?.environmentId !== coordinatedProject.environmentId ||
+            activeProject.id !== coordinatedProject.projectId ||
+            activeProject.coordinatorThreadId != null
+          ) {
+            clearCoordinatorDraft(sentDraftThreadRef);
+          } else {
+            void updateProject({
+              environmentId: coordinatedProject.environmentId,
+              input: {
+                projectId: coordinatedProject.projectId,
+                coordinatorThreadId: threadIdForSend,
+              },
+            }).then((result) => {
+              if (result._tag === "Success") {
+                clearCoordinatorDraft(sentDraftThreadRef);
+                return;
+              }
+              toastManager.add(
+                stackedThreadToast({
+                  type: "warning",
+                  title: m(msg("Could not make this thread the project's coordinator")),
+                }),
+              );
+            });
+          }
         }
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
