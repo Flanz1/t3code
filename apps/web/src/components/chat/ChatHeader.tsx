@@ -12,7 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -23,7 +23,6 @@ import {
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -45,6 +44,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { SettleThreadButton } from "./SettleThreadButton";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -418,27 +418,7 @@ export const ChatHeader = memo(function ChatHeader({
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
       {onSettleThread ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              size="xs"
-              variant="ghost-muted"
-              aria-label={gt("Settle thread")}
-              onClick={onSettleThread}
-            />
-          }
-          label={
-            settleShortcutLabel
-              ? gt("Settle thread ({shortcut})", { shortcut: settleShortcutLabel })
-              : gt("Settle thread")
-          }
-          side="bottom"
-        >
-          <CheckIcon aria-hidden />
-          <span className="max-sm:hidden">
-            <T>Settle</T>
-          </span>
-        </SharedTooltipTrigger>
+        <SettleThreadButton onSettle={onSettleThread} shortcutLabel={settleShortcutLabel} />
       ) : null}
     </div>
   );
