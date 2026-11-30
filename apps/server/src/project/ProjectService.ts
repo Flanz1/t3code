@@ -62,6 +62,7 @@ export interface ProjectCreateInput extends ProjectCreatePayload {
 export interface ProjectUpdateInput extends ProjectUpdatePayload {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
+  readonly coordinatorThreadId?: ThreadId | null;
   /** Added to, and removed by path from, the list the project has when the update commits. */
   readonly trackFolders?: ReadonlyArray<ProjectTrackedFolder> | undefined;
   readonly untrackFolders?: ReadonlyArray<string> | undefined;
@@ -228,6 +229,7 @@ export const make = Effect.gen(function* () {
     scripts: row.scripts,
     trackedFolders: row.trackedFolders,
     pinnedAt: row.pinnedAt,
+    coordinatorThreadId: row.coordinatorThreadId,
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -659,6 +661,9 @@ export const make = Effect.gen(function* () {
           : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
         ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
         ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
+        ...(input.coordinatorThreadId === undefined
+          ? {}
+          : { coordinatorThreadId: input.coordinatorThreadId }),
         ...(input.archived === undefined ? {} : { archived: input.archived }),
       } as const;
       // Checked against the row under the lock: an update that ran meanwhile may have moved the

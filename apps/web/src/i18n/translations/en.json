@@ -13289,5 +13289,22 @@
   "38785e57e9d383b9": "Add project and move",
   "47d674b1232b75b5": "{count, plural, =1 {Searched pull requests} other {Searched pull requests {count} times}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Tried to search pull requests} other {Tried to search pull requests {count} times}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Searching pull requests} completed {Searched pull requests} failed {Failed to search pull requests} declined {Declined to search pull requests} stopped {Stopped searching pull requests} other {Searching pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Searching pull requests} completed {Searched pull requests} failed {Failed to search pull requests} declined {Declined to search pull requests} stopped {Stopped searching pull requests} other {Searching pull requests}}",
+  "634d03cafafbf497": "Show project threads",
+  "10588373739ab9d9": "Threads are only available from a project thread.",
+  "570dce16bab8e386": "Available from a project thread.",
+  "9ec32f29da764501": "Start a fresh coordinator",
+  "c7d07a2034f14f39": "Failed to start a fresh coordinator",
+  "bd55aed411f34f90": "Yesterday",
+  "610ae494b3c2c90d": "Older",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Needs you",
+  "5023dcc432007564": "Working",
+  "1ae95c0c73c8e8b1": "Resolved",
+  "43f0389918ba3d40": "No other threads in this project yet.",
+  "6a8ea96954a37624": "Projects in the sidebar open a coordinator thread. Project threads move to the right panel's Threads tab.",
+  "39fbd83bea649f95": "Coordinator layout",
+  "7895358af9667422": "beta projects coordinator threads right panel claude code sidebar chats",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} thread needs you} other {{count} threads need you}}",
+  "2ffd49598f6db0c0": "Could not make this thread the project's coordinator"
 }

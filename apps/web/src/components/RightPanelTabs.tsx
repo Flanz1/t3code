@@ -55,6 +55,7 @@ import {
   FileDiff,
   Files,
   Globe2,
+  ListTree,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -173,6 +174,8 @@ export interface RightPanelTabsProps {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  /** Absent where there is no project whose threads the panel could list. */
+  onAddProjectThreads?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -182,6 +185,7 @@ export interface RightPanelTabsProps {
   filesAvailable: boolean;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
+  projectThreadsAvailable?: boolean;
   deviceAvailable: boolean;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
@@ -211,6 +215,7 @@ const SURFACE_DISABLED_REASONS = {
   diff: msg("Diff is only available for server threads in Git repositories."),
   pullRequest: msg("This thread's branch has no pull request yet."),
   pullRequests: msg("This thread has no linked items."),
+  projectThreads: msg("Threads are only available from a project thread."),
   device: msg("Devices are only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
@@ -236,6 +241,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   diff: msg("Available for Git repositories."),
   pullRequest: msg("No pull request on this branch yet."),
   pullRequests: msg("No linked items available."),
+  projectThreads: msg("Available from a project thread."),
   device: msg("Available from a thread."),
   sideChat: msg("Available after the first message."),
 } as const;
@@ -355,6 +361,8 @@ function RightPanelEmptyState(props: {
   onAddFiles: () => void;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
+  /** Absent where there is no project whose threads the panel could list. */
+  onAddProjectThreads?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -364,6 +372,7 @@ function RightPanelEmptyState(props: {
   filesAvailable: boolean;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
+  projectThreadsAvailable?: boolean;
   deviceAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
@@ -421,6 +430,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
       onClick: props.onAddPullRequests,
     },
+    ...(props.onAddProjectThreads
+      ? [
+          {
+            label: msg("Threads"),
+            icon: ListTree,
+            shortcut: "H",
+            available: props.projectThreadsAvailable === true,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.projectThreads),
+            onClick: props.onAddProjectThreads,
+          },
+        ]
+      : []),
     {
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
@@ -630,6 +651,8 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "project-threads":
+      return resolve(msg("Threads"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -731,6 +754,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "project-threads":
+      return <ListTree className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1316,6 +1341,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequests),
       onClick: props.onAddPullRequests,
     },
+    ...(props.onAddProjectThreads
+      ? [
+          {
+            label: msg("Threads"),
+            icon: ListTree,
+            shortcut: "H",
+            available: props.projectThreadsAvailable === true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.projectThreads),
+            onClick: props.onAddProjectThreads,
+          },
+        ]
+      : []),
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -1828,6 +1865,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
+            onAddProjectThreads={props.onAddProjectThreads}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
@@ -1836,6 +1874,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             filesAvailable={props.filesAvailable}
             pullRequestAvailable={props.pullRequestAvailable}
             pullRequestsAvailable={props.pullRequestsAvailable}
+            projectThreadsAvailable={props.projectThreadsAvailable === true}
             deviceAvailable={props.deviceAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}

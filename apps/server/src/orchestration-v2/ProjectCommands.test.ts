@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CommandId, EventId, ProjectId, type ProjectScript } from "@t3tools/contracts";
+import { CommandId, EventId, ProjectId, type ProjectScript, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";
 
@@ -26,6 +26,7 @@ const row = (overrides: Partial<ProjectRow> = {}): ProjectRow => ({
   scripts: [],
   trackedFolders: [],
   pinnedAt: null,
+  coordinatorThreadId: null,
   archivedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
@@ -111,6 +112,26 @@ describe("planProjectCommand", () => {
     const untouched = update(organized, {});
     assert.notProperty(untouched, "pinnedAt");
     assert.notProperty(untouched, "archivedAt");
+  });
+
+  it("sets, replaces, and clears the coordinator only when supplied", () => {
+    const previous = ThreadId.make("coordinator-previous");
+    const coordinatorThreadId = ThreadId.make("coordinator-next");
+    const update = (change: { coordinatorThreadId?: ThreadId | null }) =>
+      payloadOf(
+        plan(
+          {
+            type: "project.meta.update",
+            commandId: CommandId.make("cmd-coordinator"),
+            projectId,
+            ...change,
+          },
+          { project: row({ coordinatorThreadId: previous }) },
+        ),
+      );
+    assert.strictEqual(update({ coordinatorThreadId }).coordinatorThreadId, coordinatorThreadId);
+    assert.strictEqual(update({ coordinatorThreadId: null }).coordinatorThreadId, null);
+    assert.notProperty(update({}), "coordinatorThreadId");
   });
 
   it("records tracked folders on create and replaces them on update", () => {

@@ -29,6 +29,7 @@ const RIGHT_PANEL_KINDS = [
   "terminal",
   "pull-request",
   "pull-requests",
+  "project-threads",
   "issue",
   "thread",
   "linked-thread",
@@ -88,6 +89,8 @@ export type RightPanelSurface =
       detailTab?: PullRequestDetailTab;
     }
   | { id: "pull-requests"; kind: "pull-requests" }
+  /** The panel thread's project's other threads; the project is implied by the thread, like `diff`. */
+  | { id: "project-threads"; kind: "project-threads" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -157,6 +160,8 @@ export interface ThreadRightPanelState {
   dismissedDeviceSurfaceIds?: string[];
   maximized?: true;
   proactiveDiffTurnId?: RunId;
+  /** The Threads tab was offered once; a user who closed it is not offered it again. */
+  projectThreadsOffered?: true;
 }
 
 export interface ThreadPanelVisibility {
@@ -179,7 +184,8 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     request:
       | Extract<RightPanelSurface, { kind: "pull-request" | "pull-requests" }>
-      | { kind: "diff"; turnId: RunId },
+      | { kind: "diff"; turnId: RunId }
+      | { kind: "project-threads" },
     expectedUserActionRevision: number,
     activateExisting?: boolean,
   ) => boolean;
@@ -299,6 +305,8 @@ const singletonSurface = (
       return { id: "files", kind };
     case "pull-requests":
       return { id: "pull-requests", kind };
+    case "project-threads":
+      return { id: "project-threads", kind };
     case "device":
       return { id: "device", kind };
   }
@@ -440,7 +448,8 @@ const updateThreadStateMap = (
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
-    next.proactiveDiffTurnId === undefined
+    next.proactiveDiffTurnId === undefined &&
+    next.projectThreadsOffered === undefined
   ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
@@ -679,6 +688,7 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
+                    if (surface.kind === "project-threads") return [singletonSurface(surface.kind)];
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -752,6 +762,9 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                       }
                     : {}),
                   ...(validThreadState?.maximized === true ? { maximized: true as const } : {}),
+                  ...(validThreadState?.projectThreadsOffered === true
+                    ? { projectThreadsOffered: true as const }
+                    : {}),
                 },
               ];
             }),
@@ -808,6 +821,18 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         let opened = false;
         set((state) => {
           const threadKey = scopedThreadKey(ref);
+          if (request.kind === "project-threads") {
+            const current = selectThreadRightPanelState(state.byThreadKey, ref);
+            if (current.projectThreadsOffered === true) return state;
+            opened =
+              (state.userActionRevisionByThreadKey[threadKey] ?? 0) === expectedUserActionRevision;
+            return automaticUpdate(state, threadKey, (thread) => ({
+              ...(opened
+                ? upsertSurface(thread, singletonSurface("project-threads"), !thread.isOpen)
+                : thread),
+              projectThreadsOffered: true,
+            }));
+          }
           if (request.kind === "diff") {
             const current = selectThreadRightPanelState(state.byThreadKey, ref);
             if (current.proactiveDiffTurnId === request.turnId) return state;

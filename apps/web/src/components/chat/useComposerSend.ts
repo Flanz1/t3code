@@ -69,6 +69,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import { clearCoordinatorDraft, peekCoordinatorDraftProject } from "../../lib/coordinatorDrafts";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -133,6 +134,7 @@ import { fileAttachmentCapabilityBlockReason } from "./composerAttachmentFiles";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { readEnvironmentScope } from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
+import { projectEnvironment } from "../../state/projects";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
@@ -394,6 +396,9 @@ export function useComposerSend(input: ComposerSendInput) {
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+    reportFailure: false,
+  });
+  const updateProject = useOrchestrationCommand(projectEnvironment.update, {
     reportFailure: false,
   });
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
@@ -1680,6 +1685,37 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        const coordinatedProject = sentDraftThreadRef
+          ? peekCoordinatorDraftProject(sentDraftThreadRef)
+          : null;
+        if (sentDraftThreadRef && coordinatedProject) {
+          // The draft may have moved to another project, or the project gained a coordinator since.
+          if (
+            activeProject?.environmentId !== coordinatedProject.environmentId ||
+            activeProject.id !== coordinatedProject.projectId ||
+            activeProject.coordinatorThreadId != null
+          ) {
+            clearCoordinatorDraft(sentDraftThreadRef);
+          } else {
+            void updateProject({
+              environmentId: coordinatedProject.environmentId,
+              input: {
+                projectId: coordinatedProject.projectId,
+                coordinatorThreadId: threadIdForSend,
+              },
+            }).then((result) => {
+              // The draft is now a thread and never sends as a draft again, so the mark goes either way.
+              clearCoordinatorDraft(sentDraftThreadRef);
+              if (result._tag === "Success") return;
+              toastManager.add(
+                stackedThreadToast({
+                  type: "warning",
+                  title: m(msg("Could not make this thread the project's coordinator")),
+                }),
+              );
+            });
+          }
+        }
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

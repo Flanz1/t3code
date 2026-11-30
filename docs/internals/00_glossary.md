@@ -13,6 +13,7 @@ Shared vocabulary across T3 Code. Architecture and lifecycle constraints belong 
 | Workspace root | The project's base filesystem directory on the environment.                                       |
 | Worktree       | A separate Git checkout a thread can use instead of the project's main checkout.                  |
 | Thread         | The durable conversation and work history for a project. Survives provider process exits.         |
+| Coordinator    | The ordinary thread a project points to and opens to in the coordinator layout.                   |
 | Turn           | One user-to-agent cycle (a run). Provider work can end before checkpoint and diff work settles.   |
 | T3 home        | The base data directory. Runtime state normally lives under its `userdata` directory.             |
 

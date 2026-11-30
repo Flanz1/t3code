@@ -41,6 +41,13 @@ import {
   resolveSidebarFolderDot,
   sidebarFolderExpansionKeys,
   withoutRemovedCheckout,
+  coordinatorProjectAttention,
+  countAttentionByProject,
+  filterCoordinatorSidebarThreads,
+  groupChatsByDay,
+  isCoordinatorProjectCurrent,
+  orderCoordinatorProjects,
+  resolveCoordinatorThreadRef,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -1950,5 +1957,158 @@ describe("filterSidebarV2VisibleThreads", () => {
     expect(
       filterSidebarV2VisibleThreads([left, archived], null, new Set()).map((entry) => entry.id),
     ).toEqual(["thread-left"]);
+  });
+});
+
+describe("coordinator layout sidebar logic", () => {
+  const ref = (projectId: string) => ({ environmentId: "env", projectId });
+  const project = (
+    id: string,
+    extra: {
+      pinned?: boolean;
+      archived?: boolean;
+      isScratch?: true;
+      coordinatorThreadId?: string;
+    } = {},
+  ) => ({
+    id,
+    title: id,
+    projectKey: id,
+    environmentId: "env",
+    memberProjectRefs: [ref(id)],
+    memberProjects: [
+      {
+        id,
+        environmentId: "env",
+        ...(extra.coordinatorThreadId ? { coordinatorThreadId: extra.coordinatorThreadId } : {}),
+      },
+    ],
+    pinned: extra.pinned ?? false,
+    archived: extra.archived ?? false,
+    ...(extra.isScratch ? { isScratch: true as const } : {}),
+    ...(extra.coordinatorThreadId ? { coordinatorThreadId: extra.coordinatorThreadId } : {}),
+  });
+  const thread = (
+    id: string,
+    projectId: string,
+    updatedAt: string,
+    archivedAt: string | null = null,
+  ) => ({
+    id,
+    environmentId: "env",
+    projectId,
+    createdAt: updatedAt,
+    updatedAt,
+    archivedAt,
+  });
+
+  it("orders open non-scratch projects pinned first, then by recent thread activity", () => {
+    const ordered = orderCoordinatorProjects(
+      [
+        project("old"),
+        project("scratch", { isScratch: true }),
+        project("pinned-old", { pinned: true }),
+        project("archived", { archived: true }),
+        project("recent"),
+      ],
+      [
+        thread("t1", "old", "2026-01-01T00:00:00.000Z"),
+        thread("t2", "recent", "2026-03-01T00:00:00.000Z"),
+        thread("t3", "pinned-old", "2025-01-01T00:00:00.000Z"),
+      ],
+    );
+    expect(ordered.map((entry) => entry.id)).toEqual(["pinned-old", "recent", "old"]);
+  });
+
+  it("keeps only scratch threads in the sidebar", () => {
+    const kept = filterCoordinatorSidebarThreads(
+      [
+        thread("a", "scratch", "2026-01-01T00:00:00.000Z"),
+        thread("b", "p", "2026-01-01T00:00:00.000Z"),
+      ],
+      [project("scratch", { isScratch: true })],
+    );
+    expect(kept.map((entry) => entry.id)).toEqual(["a"]);
+  });
+
+  it("resolves a coordinator pointer unless its thread is known archived", () => {
+    const withPointer = project("p", { coordinatorThreadId: "c" });
+    const live = thread("c", "p", "2026-01-01T00:00:00.000Z");
+    expect(resolveCoordinatorThreadRef(withPointer, [live])?.threadId).toBe("c");
+    // An older settled coordinator may not be loaded yet; it still opens instead of a new draft.
+    expect(resolveCoordinatorThreadRef(withPointer, [])?.threadId).toBe("c");
+    expect(
+      resolveCoordinatorThreadRef(withPointer, [
+        thread("c", "p", "2026-01-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z"),
+      ]),
+    ).toBeNull();
+    expect(resolveCoordinatorThreadRef(project("p"), [live])).toBeNull();
+  });
+
+  it("finds a coordinator on any member of a project group, the row's own first", () => {
+    const group = {
+      ...project("a"),
+      memberProjects: [
+        { id: "b", environmentId: "env", coordinatorThreadId: "tb" },
+        { id: "a", environmentId: "env", coordinatorThreadId: null },
+      ],
+    };
+    expect(resolveCoordinatorThreadRef(group, [])?.threadId).toBe("tb");
+    const both = {
+      ...group,
+      memberProjects: [
+        { id: "b", environmentId: "env", coordinatorThreadId: "tb" },
+        { id: "a", environmentId: "env", coordinatorThreadId: "ta" },
+      ],
+    };
+    expect(resolveCoordinatorThreadRef(both, [])?.threadId).toBe("ta");
+  });
+
+  it("marks a project current for any of its threads", () => {
+    const p = project("p");
+    expect(isCoordinatorProjectCurrent(p, thread("x", "p", "2026-01-01T00:00:00.000Z"))).toBe(true);
+    expect(isCoordinatorProjectCurrent(p, thread("x", "q", "2026-01-01T00:00:00.000Z"))).toBe(
+      false,
+    );
+    expect(isCoordinatorProjectCurrent(p, null)).toBe(false);
+  });
+
+  it("counts project threads that need the user", () => {
+    const waiting = (id: string, projectId: string, flags: object) =>
+      ({
+        ...thread(id, projectId, "2026-01-01T00:00:00.000Z"),
+        hasPendingApprovals: false,
+        hasPendingUserInput: false,
+        runtime: null,
+        ...flags,
+      }) as never;
+    const counts = countAttentionByProject([
+      waiting("a", "p", { hasPendingApprovals: true }),
+      waiting("b", "p", { hasPendingUserInput: true }),
+      waiting("c", "p", {}),
+      waiting("d", "q", { hasPendingApprovals: true }),
+    ]);
+    expect(coordinatorProjectAttention(project("p"), counts)).toBe(2);
+    expect(coordinatorProjectAttention(project("q"), counts)).toBe(1);
+    expect(coordinatorProjectAttention(project("r"), counts)).toBe(0);
+  });
+
+  it("groups chats into today, yesterday and older by last activity", () => {
+    const now = new Date(2026, 5, 15, 12).getTime();
+    const at = (day: number, hour: number) => new Date(2026, 5, day, hour).toISOString();
+    const groups = groupChatsByDay(
+      [
+        thread("old", "s", at(1, 9)),
+        thread("today-early", "s", at(15, 1)),
+        thread("yesterday", "s", at(14, 23)),
+        thread("today-late", "s", at(15, 11)),
+      ],
+      now,
+    );
+    expect(groups.map((group) => [group.day, group.threads.map((entry) => entry.id)])).toEqual([
+      ["today", ["today-late", "today-early"]],
+      ["yesterday", ["yesterday"]],
+      ["older", ["old"]],
+    ]);
   });
 });

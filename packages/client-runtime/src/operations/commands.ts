@@ -88,6 +88,8 @@ export interface UpdateProjectInput extends CommandMetadata {
   readonly untrackFolders?: ReadonlyArray<string>;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  /** Null starts a fresh coordinator; the old one stays an ordinary thread. */
+  readonly coordinatorThreadId?: ThreadId | null;
 }
 
 export interface DeleteProjectInput extends CommandMetadata {
@@ -519,6 +521,9 @@ export const updateProject = Effect.fn("EnvironmentCommands.updateProject")(func
     ...(input.untrackFolders === undefined ? {} : { untrackFolders: input.untrackFolders }),
     ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
     ...(input.archived === undefined ? {} : { archived: input.archived }),
+    ...(input.coordinatorThreadId === undefined
+      ? {}
+      : { coordinatorThreadId: input.coordinatorThreadId }),
   });
 });
 

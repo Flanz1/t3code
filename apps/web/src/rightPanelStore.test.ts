@@ -1468,3 +1468,43 @@ describe("rightPanelStore", () => {
     expect(store.getUserActionRevision(refA)).toBe(revision);
   });
 });
+
+describe("project threads surface", () => {
+  it("opens as a singleton and survives a reload", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "project-threads");
+    store.open(refA, "project-threads");
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.surfaces).toEqual([{ id: "project-threads", kind: "project-threads" }]);
+    await reloadRightPanelStore();
+    expect(
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.kind,
+    ).toBe("project-threads");
+  });
+
+  it("offers the tab once, so closing it is not undone", async () => {
+    const store = useRightPanelStore.getState();
+    expect(store.openProactive(refA, { kind: "project-threads" }, 0)).toBe(true);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+    ).toHaveLength(1);
+    store.closeSurface(refA, "project-threads");
+    await reloadRightPanelStore();
+    const revision = useRightPanelStore.getState().getUserActionRevision(refA);
+    expect(
+      useRightPanelStore.getState().openProactive(refA, { kind: "project-threads" }, revision),
+    ).toBe(false);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+    ).toEqual([]);
+  });
+
+  it("does not steal the active tab of an open panel", () => {
+    const store = useRightPanelStore.getState();
+    store.openFile(refA, "a.ts");
+    store.openProactive(refA, { kind: "project-threads" }, store.getUserActionRevision(refA));
+    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(state.surfaces.map((surface) => surface.id)).toEqual(["file:a.ts", "project-threads"]);
+    expect(state.activeSurfaceId).toBe("file:a.ts");
+  });
+});

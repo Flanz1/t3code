@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EventId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { EventId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -52,10 +52,11 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
       }),
     );
 
-    it.effect("keeps pin and archive times and tracked folders across later updates", () =>
+    it.effect("keeps project metadata across later updates and clears the coordinator", () =>
       Effect.gen(function* () {
         const projects = yield* ProjectStore.ProjectStoreV2;
         const projectId = ProjectId.make("project-organized");
+        const coordinatorThreadId = ThreadId.make("coordinator-organized");
         const at = "2026-03-24T00:00:00.000Z";
         const event = { aggregateKind: "project", aggregateId: projectId, occurredAt: at } as const;
         const meta = { commandId: null, causationEventId: null, correlationId: null, metadata: {} };
@@ -82,7 +83,14 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
           sequence: 2,
           eventId: EventId.make("event-organized-pinned"),
           type: "project.meta-updated",
-          payload: { projectId, pinnedAt: at, archivedAt: at, trackedFolders, updatedAt: at },
+          payload: {
+            projectId,
+            pinnedAt: at,
+            archivedAt: at,
+            trackedFolders,
+            coordinatorThreadId,
+            updatedAt: at,
+          },
         });
         yield* projects.apply({
           ...event,
@@ -96,6 +104,27 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
         assert.strictEqual(project?.pinnedAt, at);
         assert.strictEqual(project?.archivedAt, at);
         assert.deepStrictEqual(project?.trackedFolders, trackedFolders);
+        assert.strictEqual(project?.coordinatorThreadId, coordinatorThreadId);
+        assert.strictEqual(
+          Option.getOrNull(yield* projects.getShell(projectId))?.coordinatorThreadId,
+          coordinatorThreadId,
+        );
+        yield* projects.apply({
+          ...event,
+          ...meta,
+          sequence: 4,
+          eventId: EventId.make("event-organized-cleared"),
+          type: "project.meta-updated",
+          payload: { projectId, coordinatorThreadId: null, updatedAt: at },
+        });
+        assert.strictEqual(
+          Option.getOrNull(yield* projects.get(projectId))?.coordinatorThreadId,
+          null,
+        );
+        assert.strictEqual(
+          (yield* projects.listShells({ projectIds: [projectId] }))[0]?.coordinatorThreadId,
+          null,
+        );
       }),
     );
 

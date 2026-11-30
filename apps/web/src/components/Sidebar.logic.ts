@@ -1540,3 +1540,147 @@ export function sortScopedProjectsForSidebar<
       left.id.localeCompare(right.id),
   );
 }
+
+const projectRefKey = (ref: { environmentId: string; projectId: string }) =>
+  `${ref.environmentId}:${ref.projectId}`;
+
+/** Coordinator layout: open, non-scratch projects, pinned first, then by recent thread activity. */
+export function orderCoordinatorProjects<
+  TProject extends LogicalSidebarProject & {
+    readonly isScratch?: true;
+    readonly archived: boolean;
+    readonly pinned: boolean;
+  },
+  TThread extends ScopedSidebarThread,
+>(projects: readonly TProject[], threads: readonly TThread[]): TProject[] {
+  const sorted = sortLogicalProjectsForSidebar(
+    projects.filter((project) => project.isScratch !== true && !project.archived),
+    threads,
+    "updated_at",
+  );
+  return [...sorted.filter((project) => project.pinned), ...sorted.filter((p) => !p.pinned)];
+}
+
+/** Coordinator layout keeps only scratch threads in the sidebar; project threads live in the right panel. */
+export function filterCoordinatorSidebarThreads<
+  TThread extends { readonly environmentId: string; readonly projectId: string },
+>(
+  threads: readonly TThread[],
+  scratchProjects: ReadonlyArray<{
+    memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  }>,
+): TThread[] {
+  const scratchKeys = new Set(
+    scratchProjects.flatMap((project) => project.memberProjectRefs.map(projectRefKey)),
+  );
+  return threads.filter((thread) => scratchKeys.has(projectRefKey(thread)));
+}
+
+/**
+ * The coordinator a project row opens, from any member's pointer, the row's own first. A pointer
+ * counts until its thread is known archived: older settled threads may not be loaded yet.
+ */
+export function resolveCoordinatorThreadRef<
+  TMember extends {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly coordinatorThreadId?: string | null | undefined;
+  },
+>(
+  group: {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly memberProjects: ReadonlyArray<TMember>;
+  },
+  threads: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly id: string;
+    readonly archivedAt: string | null;
+  }>,
+): {
+  readonly environmentId: TMember["environmentId"];
+  readonly threadId: NonNullable<TMember["coordinatorThreadId"]>;
+} | null {
+  const isRow = (member: TMember) =>
+    member.environmentId === group.environmentId && member.id === group.id;
+  const members = group.memberProjects.toSorted((a, b) => Number(isRow(b)) - Number(isRow(a)));
+  for (const member of members) {
+    const threadId = member.coordinatorThreadId;
+    if (threadId == null) continue;
+    const known = threads.find(
+      (thread) => thread.environmentId === member.environmentId && thread.id === threadId,
+    );
+    if (known?.archivedAt != null) continue;
+    return { environmentId: member.environmentId, threadId };
+  }
+  return null;
+}
+
+/** The project row is current while its coordinator or any other of its threads is open. */
+export function isCoordinatorProjectCurrent(
+  project: {
+    readonly memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  },
+  shownThread: { readonly environmentId: string; readonly projectId: string } | null,
+): boolean {
+  if (shownThread === null) return false;
+  const key = projectRefKey(shownThread);
+  return project.memberProjectRefs.some((ref) => projectRefKey(ref) === key);
+}
+
+/** Threads waiting on an approval or an answer, counted per project in one pass. */
+export function countAttentionByProject(
+  threads: ReadonlyArray<
+    { readonly environmentId: string; readonly projectId: string } & SidebarThreadStatusInput
+  >,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const thread of threads) {
+    const status = resolveSidebarThreadStatus(thread);
+    if (status !== "approval" && status !== "input") continue;
+    const key = projectRefKey(thread);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function coordinatorProjectAttention(
+  project: {
+    readonly memberProjectRefs: ReadonlyArray<{ environmentId: string; projectId: string }>;
+  },
+  counts: ReadonlyMap<string, number>,
+): number {
+  return project.memberProjectRefs.reduce(
+    (sum, ref) => sum + (counts.get(projectRefKey(ref)) ?? 0),
+    0,
+  );
+}
+
+export type SidebarChatDay = "today" | "yesterday" | "older";
+
+/** Scratch chats by calendar day of last activity, newest first; empty days are left out. */
+export function groupChatsByDay<TThread extends ThreadSortInput>(
+  threads: readonly TThread[],
+  now: number,
+): Array<{ day: SidebarChatDay; threads: TThread[] }> {
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+  const buckets: Record<SidebarChatDay, TThread[]> = { today: [], yesterday: [], older: [] };
+  const sorted = threads
+    .map((thread) => ({ thread, at: getThreadSortTimestamp(thread, "updated_at") }))
+    .sort((left, right) => right.at - left.at);
+  for (const { thread, at } of sorted) {
+    const day =
+      at >= startOfToday.getTime()
+        ? "today"
+        : at >= startOfYesterday.getTime()
+          ? "yesterday"
+          : "older";
+    buckets[day].push(thread);
+  }
+  return (["today", "yesterday", "older"] as const)
+    .filter((day) => buckets[day].length > 0)
+    .map((day) => ({ day, threads: buckets[day] }));
+}

@@ -13281,5 +13281,22 @@
   "38785e57e9d383b9": "Ajouter le projet et déplacer",
   "47d674b1232b75b5": "{count, plural, =1 {Pull requests recherchées} other {Recherche de pull requests effectuée {count} fois}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Tentative de recherche de pull requests} other {{count} tentatives de recherche de pull requests}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Recherche de pull requests} completed {Pull requests recherchées} failed {Échec de la recherche de pull requests} declined {Recherche de pull requests refusée} stopped {Recherche de pull requests arrêtée} other {Recherche de pull requests}}",
+  "634d03cafafbf497": "Afficher les conversations du projet",
+  "10588373739ab9d9": "Les conversations ne sont disponibles que depuis une conversation de projet.",
+  "570dce16bab8e386": "Disponible depuis une conversation de projet.",
+  "9ec32f29da764501": "Démarrer un nouveau coordinateur",
+  "c7d07a2034f14f39": "Impossible de démarrer un nouveau coordinateur",
+  "bd55aed411f34f90": "Hier",
+  "610ae494b3c2c90d": "Plus anciennes",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Vous attendent",
+  "5023dcc432007564": "En cours",
+  "1ae95c0c73c8e8b1": "Résolues",
+  "43f0389918ba3d40": "Aucune autre conversation dans ce projet pour le moment.",
+  "6a8ea96954a37624": "Les projets de la barre latérale ouvrent une conversation coordinateur. Les conversations du projet passent dans l’onglet Conversations du panneau de droite.",
+  "39fbd83bea649f95": "Disposition coordinateur",
+  "7895358af9667422": "bêta projets coordinateur conversations panneau de droite claude code barre latérale chats projects coordinator threads",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} conversation vous attend} other {{count} conversations vous attendent}}",
+  "2ffd49598f6db0c0": "Impossible de faire de cette conversation le coordinateur du projet"
 }

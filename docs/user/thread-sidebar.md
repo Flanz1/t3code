@@ -39,6 +39,17 @@ While enabled, Active is sorted by most recent return (manual reordering is paus
 
 Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
 
+### Coordinator layout (labs)
+
+Enable **Settings → Labs → Coordinator layout** on web/desktop (per device) to work project-first:
+
+- **Projects** replace thread rows in the sidebar, pinned projects first. Clicking a project opens its **coordinator**, a normal thread you use to plan work and direct the project's other threads.
+- **Threads**: every other thread in the project lives in the right panel's **Threads** tab, grouped into **Needs you**, **Working**, **Idle**, and **Resolved** (settled). Click one to open it beside the coordinator, or `Cmd`/`Ctrl`-click to open it in the main view. Send a message to a resolved thread, or un-settle it, to reopen it.
+- **Chats** without a project stay in the sidebar, grouped by day.
+- **Start a fresh coordinator** from a project's menu to begin a clean conversation. The previous coordinator stays in the Threads tab.
+
+Turn the setting off to return to the regular sidebar; nothing about your threads changes.
+
 ## Settle, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |

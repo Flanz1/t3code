@@ -13281,5 +13281,22 @@
   "38785e57e9d383b9": "Projekt hinzufügen und verschieben",
   "47d674b1232b75b5": "{count, plural, =1 {Pull Requests gesucht} other {{count}-mal nach Pull Requests gesucht}}",
   "bd9130b2a7ca2500": "{count, plural, =1 {Versucht, nach Pull Requests zu suchen} other {{count}-mal versucht, nach Pull Requests zu suchen}}",
-  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}"
+  "f0dd2a6ab5be5bf0": "{status, select, inProgress {Pull Requests werden gesucht} completed {Pull Requests gesucht} failed {Suche nach Pull Requests fehlgeschlagen} declined {Suche nach Pull Requests abgelehnt} stopped {Suche nach Pull Requests beendet} other {Pull Requests werden gesucht}}",
+  "634d03cafafbf497": "Projekt-Threads anzeigen",
+  "10588373739ab9d9": "Threads sind nur in einem Projekt-Thread verfügbar.",
+  "570dce16bab8e386": "In einem Projekt-Thread verfügbar.",
+  "9ec32f29da764501": "Neuen Koordinator starten",
+  "c7d07a2034f14f39": "Neuer Koordinator konnte nicht gestartet werden",
+  "bd55aed411f34f90": "Gestern",
+  "610ae494b3c2c90d": "Älter",
+  "175257f0e58a0e31": "Chats",
+  "d25661576338fcf0": "Braucht dich",
+  "5023dcc432007564": "Arbeitet",
+  "1ae95c0c73c8e8b1": "Erledigt",
+  "43f0389918ba3d40": "Noch keine weiteren Threads in diesem Projekt.",
+  "6a8ea96954a37624": "Projekte in der Seitenleiste öffnen einen Koordinator-Thread. Projekt-Threads wandern in den Tab „Threads“ im rechten Panel.",
+  "39fbd83bea649f95": "Koordinator-Layout",
+  "7895358af9667422": "beta projekte koordinator threads rechtes panel claude code seitenleiste chats projects coordinator",
+  "c6bfbb89c802e9ce": "{count, plural, one {{count} Thread braucht dich} other {{count} Threads brauchen dich}}",
+  "2ffd49598f6db0c0": "Dieser Thread konnte nicht zum Koordinator des Projekts gemacht werden"
 }

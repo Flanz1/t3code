@@ -86,6 +86,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
+  MessagesSquareIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1625,6 +1626,23 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  const activeProject = activeThread
+    ? projectByKey.get(`${activeThread.environmentId}:${activeThread.projectId}`)
+    : undefined;
+  if (activeThread && activeProject !== undefined && activeProject.isScratch !== true) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-project-threads",
+      searchTerms: ["threads", "project", "coordinator", "other threads"],
+      title: gt("Show project threads"),
+      icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "project-threads");
       },
     });
   }
