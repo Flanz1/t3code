@@ -8,6 +8,7 @@ import {
   orderWebThreadLineageRows,
   resolveMergeBackTargetThreadId,
   threadRelationshipRowStatus,
+  workingSubagentCounts,
 } from "./threadRelationships.ts";
 
 describe("thread relationships", () => {
@@ -205,6 +206,60 @@ describe("thread relationships", () => {
         }),
       ]),
     );
+  });
+
+  it("links a launcher to the threads it launched, without making them its children", () => {
+    const coordinator = ThreadId.make("coordinator");
+    const working = ThreadId.make("launched-working");
+    const settled = ThreadId.make("launched-settled");
+    const worker = ThreadId.make("worker-subagent");
+    const orphan = ThreadId.make("launched-by-deleted");
+    const deleted = ThreadId.make("deleted-launcher");
+    const topLevel = { parentThreadId: null, relationshipToParent: null };
+    const threads = [
+      { id: coordinator, status: "completed", lineage: topLevel },
+      {
+        id: working,
+        activityRunStatus: "running",
+        status: "running",
+        launchedBy: { threadId: coordinator },
+        lineage: topLevel,
+      },
+      {
+        id: settled,
+        activityRunStatus: null,
+        status: "completed",
+        settledOverride: "settled",
+        launchedBy: { threadId: coordinator },
+        lineage: topLevel,
+      },
+      {
+        id: worker,
+        activityRunStatus: "running",
+        status: "running",
+        lineage: { parentThreadId: working, relationshipToParent: "subagent" },
+      },
+      { id: orphan, status: "completed", launchedBy: { threadId: deleted }, lineage: topLevel },
+    ] as never;
+    const graph = deriveThreadRelationshipGraph({ threads, projection: null });
+
+    expect(
+      immediateThreadRelationships(graph, coordinator).map(({ threadId, edge }) => [
+        threadId,
+        edge.kind,
+        edge.status,
+      ]),
+    ).toEqual([
+      [working, "launch", "running"],
+      [settled, "launch", "settled"],
+    ]);
+    expect(immediateThreadRelationships(graph, working).map((row) => row.edge.kind)).toEqual([
+      "launch",
+      "subagent",
+    ]);
+    // An unloaded or deleted launcher is a missing node, so the panel can look it up.
+    expect(graph.nodes.get(deleted)?.missing).toBe(true);
+    expect(workingSubagentCounts(threads)).toEqual(new Map([[working, 1]]));
   });
 
   it("keeps the live shell when an archived snapshot contains the same thread id", () => {

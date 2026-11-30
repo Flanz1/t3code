@@ -21,6 +21,7 @@ import {
   threadRelationshipRowStatus,
   orderWebThreadLineageRows,
   resolveMergeBackTargetThreadId,
+  workingSubagentCounts,
   type ThreadRelationshipEdge,
   type ThreadRelationshipWalkRow,
 } from "@t3tools/client-runtime/state/thread-relationships";
@@ -54,8 +55,10 @@ import {
   MessagesSquareIcon,
   MoreHorizontalIcon,
   PlusIcon,
+  RocketIcon,
   SquareIcon,
   UnplugIcon,
+  type LucideIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -171,6 +174,7 @@ const isFinishedAgentStatus = (status: string | null | undefined) =>
 
 function ThreadLineageGroup<Row extends LineageRow>(props: {
   readonly label: string | null;
+  readonly icon?: LucideIcon;
   readonly rows: ReadonlyArray<Row>;
   readonly expanded: boolean;
   readonly children: (rows: ReadonlyArray<Row>) => ReactNode;
@@ -183,11 +187,12 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
     return status === "failed" || status === "error";
   }).length;
   if (props.rows.length === 0) return null;
+  const Icon = props.icon ?? BotIcon;
   return (
     <div>
       {props.label ? (
         <ThreadDetailsControl aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          <Icon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
           <span className={cn(THREAD_DETAILS_PANEL_LABEL_CLASS, "min-w-0 flex-1 truncate")}>
             {props.label}
           </span>
@@ -233,6 +238,11 @@ function relationshipHint(
 ) {
   if (sideChat) return resolve(msg("Open side chat"));
   if (edge.kind === "transfer") return resolve(msg("Open context transfer in this chat"));
+  if (edge.kind === "launch") {
+    return edge.sourceThreadId === currentThreadId
+      ? resolve(msg("Open launched thread"))
+      : resolve(msg("Open the thread that launched this one"));
+  }
   if (edge.kind === "subagent") {
     return edge.sourceThreadId === currentThreadId
       ? resolve(msg("Open subagent"))
@@ -680,11 +690,13 @@ export function ThreadRelationshipsPanel(props: {
 
   const {
     related = [],
+    launched = [],
     active = [],
     previous = [],
     sideChats = [],
   } = groupBy(visibleRelationships, ({ threadId, edge }) => {
     const isParent = isParentThreadRelationship(edge, props.threadId);
+    if (edge.kind === "launch" && !isParent) return "launched";
     if (!isParent && graph.nodes.get(threadId)?.thread?.lineage.sideChat === true)
       return "sideChats";
     if (edge.kind !== "subagent" || isParent) return "related";
@@ -699,10 +711,18 @@ export function ThreadRelationshipsPanel(props: {
   const groups: ReadonlyArray<{
     id: string;
     label: string | null;
+    icon?: LucideIcon;
     rows: ReadonlyArray<LineageRow>;
     expanded: boolean;
   }> = [
     { id: "related", label: null, rows: related, expanded: true },
+    {
+      id: "launched",
+      label: gt("Launched threads"),
+      icon: RocketIcon,
+      rows: launched,
+      expanded: true,
+    },
     { id: "active", label: null, rows: [...active, ...remoteActive], expanded: true },
     {
       id: "previous",
@@ -714,7 +734,9 @@ export function ThreadRelationshipsPanel(props: {
   const runningCount =
     (projection?.subagents.filter(
       (agent) => agent.childThreadId === null && agent.status === "running",
-    ).length ?? 0) + active.filter(({ edge }) => edge.status === "running").length;
+    ).length ?? 0) +
+    [...active, ...launched].filter(({ edge }) => edge.status === "running").length;
+  const subagentsWorking = workingSubagentCounts(relationshipShells);
 
   // A linked environment's agent may have delegated this thread from there.
   const delegatedFrom = currentThread?.delegatedFrom;
@@ -722,6 +744,7 @@ export function ThreadRelationshipsPanel(props: {
   const lineageVisible =
     props.showLineage &&
     (related.length > 0 ||
+      launched.length > 0 ||
       active.length > 0 ||
       previous.length > 0 ||
       runningCount > 0 ||
@@ -851,17 +874,21 @@ export function ThreadRelationshipsPanel(props: {
     const isSubagent = edge.kind === "subagent";
     const isMergeTarget = threadId === mergeTargetThreadId;
     const isParent = isParentThreadRelationship(edge, props.threadId);
+    const isLaunched = edge.kind === "launch" && !isParent;
+    const workingAgents = isLaunched ? (subagentsWorking.get(threadId) ?? 0) : 0;
     const rowStatus =
       (isParent && threadId === parentRef?.threadId
         ? (node?.thread?.activityRunStatus ?? parentNativeStatus)
         : undefined) ?? threadRelationshipRowStatus(graph, { threadId, edge });
     const RelationshipIcon = isParent
       ? CornerLeftUpIcon
-      : isSubagent
-        ? BotIcon
-        : node?.thread?.lineage.sideChat === true
-          ? MessagesSquareIcon
-          : GitForkIcon;
+      : isLaunched
+        ? RocketIcon
+        : isSubagent
+          ? BotIcon
+          : node?.thread?.lineage.sideChat === true
+            ? MessagesSquareIcon
+            : GitForkIcon;
 
     const projectedAgent = isSubagent && !isParent ? subagentsByThreadId.get(threadId) : undefined;
     const workflowGroup =
@@ -937,7 +964,7 @@ export function ThreadRelationshipsPanel(props: {
     const relationshipContent = (
       <>
         <ThreadRelationshipIcon
-          driver={isSubagent && !isParent ? providerDriver : undefined}
+          driver={(isSubagent || isLaunched) && !isParent ? providerDriver : undefined}
           provider={provider}
           providerEntries={providerEntries}
           fallbackIcon={RelationshipIcon}
@@ -945,9 +972,23 @@ export function ThreadRelationshipsPanel(props: {
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
-            {threadTitle}
+            {edge.kind === "launch" && isParent
+              ? gt("Launched by {threadTitle}", { threadTitle })
+              : threadTitle}
           </span>
         </span>
+        {workingAgents > 0 ? (
+          <span className="flex shrink-0 items-center gap-0.5 text-2xs tabular-nums text-muted-foreground">
+            <BotIcon aria-hidden className="size-3" />
+            <span aria-hidden>{workingAgents}</span>
+            <span className="sr-only">
+              {gt(
+                "{workingAgents, plural, one {{workingAgents} subagent working} other {{workingAgents} subagents working}}",
+                { workingAgents },
+              )}
+            </span>
+          </span>
+        ) : null}
         {agent ? null : (
           <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
         )}
@@ -1115,6 +1156,7 @@ export function ThreadRelationshipsPanel(props: {
             runningCount > 0 ||
             canDetach ||
             related.length > 0 ||
+            launched.length > 0 ||
             active.length > 0 ||
             remoteActive.length > 0 ||
             delegatedFrom !== undefined
