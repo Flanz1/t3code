@@ -2629,6 +2629,8 @@ export default function ChatView(props: ChatViewProps) {
     acknowledgeActiveThreadWoke,
     activeBranchMismatchKey,
     attentionNow,
+    canSettleActiveThread,
+    settleActiveThreadStable,
     workNow,
     childInputNow,
     goalNow,
@@ -3667,6 +3669,12 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              {...(isServerThread && canSettleActiveThread
+                ? {
+                    onSettleThread: settleActiveThreadStable,
+                    settleShortcutLabel: shortcutLabelForCommand(keybindings, "thread.settle"),
+                  }
+                : {})}
             />
           </header>
         )}

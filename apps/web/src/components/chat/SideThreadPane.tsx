@@ -40,11 +40,14 @@ import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SettleThreadInPlaceButton } from "./SettleThreadButton";
+import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
+import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 /**
- * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
- * composer or the read-only bar, as it does on the main screen. The tab names it and closes it,
- * so only a side chat, which has actions of its own, gets a header.
+ * A side chat, a subagent, or a project thread as a tab: the thread's own chat, which decides its
+ * bottom, the composer or the read-only bar, as it does on the main screen. The tab names it and
+ * closes it, so only a side chat or a project thread, which have actions of their own, get a header.
  */
 export default function SideThreadPane(props: {
   /** The thread whose panel shows the tab. */
@@ -91,9 +94,14 @@ export default function SideThreadPane(props: {
   // A tab opens for side chats and subagents only, so an unloaded one is still one of them.
   const kind = sideThreadKindOf(thread) ?? "subagent";
   const isSideChat = kind === "side-chat";
+  // The Threads tab opens the project's other threads here too; they settle from the header.
+  const isProjectThread = thread !== null && sideThreadKindOf(thread) === null;
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
+  const showLineage = useClientSettings(
+    (settings) => resolveThreadDetailsVisibility(settings).lineage,
+  );
   const [deleting, setDeleting] = useState(false);
   // Closing an unused side chat deletes it, which would leave the link unreadable.
   const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
@@ -147,7 +155,7 @@ export default function SideThreadPane(props: {
       ? isSideChat
         ? gt("Side chat")
         : gt("Subagent")
-      : isSideChat
+      : isSideChat || isProjectThread
         ? thread.title
         : formatSubagentDisplayTitle(thread.title);
 
@@ -157,44 +165,67 @@ export default function SideThreadPane(props: {
       data-testid="side-thread-pane"
       className="flex h-full min-h-0 flex-col"
     >
-      {isSideChat ? (
+      {isSideChat || isProjectThread ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
-          <SharedTooltipTrigger
-            render={
+          {isProjectThread ? (
+            <>
+              {/* A tab has no details panel, so its lineage opens from the bar. */}
+              {showLineage ? (
+                <ThreadRelationshipsPanel
+                  environmentId={parentRef.environmentId}
+                  threadId={threadId}
+                  showLineage
+                  showSideChats={false}
+                  presentation="popover"
+                />
+              ) : null}
+              {shell === null || shell.deletedAt != null || renderState === "missing" ? null : (
+                <SettleThreadInPlaceButton
+                  threadRef={threadRef}
+                  settled={shell.settledOverride === "settled"}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-disabled={!canAddToChat || undefined}
+                    onClick={addToChat}
+                  >
+                    <T>Add to chat</T>
+                  </Button>
+                }
+                label={
+                  canAddToChat
+                    ? gt("Adds this side chat to the main thread's next message.")
+                    : gt("Available after the first message.")
+                }
+                side="bottom"
+              />
               <Button
                 variant="ghost"
-                size="xs"
-                aria-disabled={!canAddToChat || undefined}
-                onClick={addToChat}
+                size="icon-xs"
+                aria-label={gt("Delete side chat")}
+                disabled={!canOperate || shell === null || deleting}
+                onClick={() => void deleteSideChat()}
               >
-                <T>Add to chat</T>
+                <Trash2Icon />
               </Button>
-            }
-            label={
-              canAddToChat
-                ? gt("Adds this side chat to the main thread's next message.")
-                : gt("Available after the first message.")
-            }
-            side="bottom"
-          />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={gt("Delete side chat")}
-            disabled={!canOperate || shell === null || deleting}
-            onClick={() => void deleteSideChat()}
-          >
-            <Trash2Icon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={gt("Close side chat")}
-            onClick={props.onClose}
-          >
-            <XIcon />
-          </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={gt("Close side chat")}
+                onClick={props.onClose}
+              >
+                <XIcon />
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
       {renderState === "missing" ? (

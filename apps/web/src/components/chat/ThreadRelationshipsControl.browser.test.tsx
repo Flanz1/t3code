@@ -726,6 +726,168 @@ it("hides a deleted fork and keeps unloaded and archived forks with their curren
   await expect.element(screen.getByText("deleted-fork", { exact: true })).not.toBeInTheDocument();
 });
 
+it("lists the threads a coordinator launched with their status and working subagents", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const environmentId = EnvironmentId.make("local");
+  const coordinator = projection.thread.id;
+  const topLevel = { rootThreadId: coordinator, parentThreadId: null, relationshipToParent: null };
+  const launched = (id: string, title: string, fields: Record<string, unknown>) => ({
+    ...projection.thread,
+    id: ThreadId.make(id),
+    title,
+    lineage: { ...topLevel, rootThreadId: id },
+    launchedBy: { threadId: coordinator },
+    activityRunStatus: null,
+    status: "completed",
+    ...fields,
+  });
+  state.projection = projection;
+  state.relatedShells = [
+    launched("launched-working", "Fix the parser", {
+      activityRunStatus: "running",
+      status: "running",
+    }),
+    launched("launched-settled", "Write the docs", { settledOverride: "settled" }),
+    {
+      ...projection.thread,
+      id: ThreadId.make("worker"),
+      title: "Worker",
+      lineage: {
+        rootThreadId: "launched-working",
+        parentThreadId: "launched-working",
+        relationshipToParent: "subagent",
+      },
+      activityRunStatus: "running",
+      status: "running",
+    },
+  ];
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={coordinator}
+      showLineage
+      showSideChats
+    />,
+  );
+
+  await expect.element(screen.getByRole("button", { name: /Launched threads/ })).toBeVisible();
+  const working = screen.getByRole("button", { name: /Fix the parser/ });
+  await expect.element(working.getByText("Running", { exact: true })).toBeVisible();
+  await expect.element(working.getByText("1 subagent working")).toBeInTheDocument();
+  await expect
+    .element(
+      screen.getByRole("button", { name: /Write the docs/ }).getByText("Settled", { exact: true }),
+    )
+    .toBeVisible();
+  // The launched thread's own subagent stays under it, not under the coordinator.
+  await expect.element(screen.getByText("Worker", { exact: true })).not.toBeInTheDocument();
+  await working.click();
+  await vi.waitFor(() =>
+    expect(screen.router?.state.location.pathname).toBe("/local/launched-working"),
+  );
+});
+
+it("shows which thread launched this one, and nothing once that thread is deleted", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const environmentId = EnvironmentId.make("local");
+  const launcher = (id: string) => ({
+    ...projection,
+    thread: { ...projection.thread, launchedBy: { threadId: ThreadId.make(id) } },
+  });
+  state.projection = launcher("coordinator");
+  state.relatedShells = [
+    {
+      ...projection.thread,
+      id: ThreadId.make("coordinator"),
+      title: "Coordinator",
+      activityRunStatus: null,
+      status: "completed",
+    },
+  ];
+  const panel = () => (
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={projection.thread.id}
+      showLineage
+      showSideChats
+    />
+  );
+  await using screen = await render(panel());
+
+  const row = screen.getByRole("button", { name: /Launched by Coordinator/ });
+  await expect.element(row).toBeVisible();
+  await row.click();
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/coordinator"));
+
+  // Deleted and unknown threads are absent from the titles lookup.
+  state.projection = launcher("deleted-coordinator");
+  state.relatedShells = [];
+  state.threadTitles = {};
+  await screen.rerender(panel());
+  await expect.element(page.getByText(/Launched by/)).not.toBeInTheDocument();
+});
+
+it("opens a pane thread's lineage from its bar button, which hides when there is none", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const environmentId = EnvironmentId.make("local");
+  state.projection = projection;
+  state.relatedShells = [];
+  const bar = () => (
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={projection.thread.id}
+      showLineage
+      showSideChats={false}
+      presentation="popover"
+    />
+  );
+  await using screen = await render(bar());
+  await expect.element(screen.getByRole("button", { name: /Lineage/ })).not.toBeInTheDocument();
+
+  state.projection = {
+    ...projection,
+    thread: { ...projection.thread, launchedBy: { threadId: ThreadId.make("coordinator") } },
+  };
+  state.relatedShells = [
+    {
+      ...projection.thread,
+      id: ThreadId.make("coordinator"),
+      title: "Coordinator",
+      activityRunStatus: "running",
+      status: "running",
+    },
+    {
+      ...projection.thread,
+      id: ThreadId.make("worker"),
+      title: "Worker",
+      lineage: {
+        rootThreadId: projection.thread.id,
+        parentThreadId: projection.thread.id,
+        relationshipToParent: "subagent",
+      },
+      activityRunStatus: "running",
+      status: "running",
+    },
+  ];
+  await screen.rerender(bar());
+  const trigger = screen.getByRole("button", { name: "Lineage · 1 running" });
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  const launcherRow = page.getByRole("button", { name: /Launched by Coordinator/ });
+  await expect.element(launcherRow).toBeVisible();
+  // A pointer open leaves no row focused, so none shows a focus ring.
+  await expect.element(launcherRow).not.toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(trigger).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(launcherRow).toHaveFocus();
+});
+
 it("shares the hover delay between adjacent lineage rows", async () => {
   setup();
   state.relatedShells = [

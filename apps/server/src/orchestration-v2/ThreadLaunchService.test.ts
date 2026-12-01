@@ -534,6 +534,35 @@ it.effect(
   },
 );
 
+it.effect(
+  "lists a thread another thread launched as top-level, with its launcher on the shell",
+  () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const coordinator = yield* launches.launch(
+        launchInput({ command: "command:coordinator", thread: "thread:coordinator" }),
+      );
+      const launched = yield* launches.launch({
+        ...launchInput({ command: "command:launched", thread: "thread:launched" }),
+        createdBy: "agent",
+        creationSource: "mcp",
+        launchedBy: { threadId: coordinator.threadId },
+      });
+      const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
+      assert.includeMembers(
+        listed.map((thread) => thread.id),
+        [coordinator.threadId, launched.threadId],
+      );
+      const shell = yield* threads.getThreadShell(launched.threadId);
+      assert.deepEqual(shell?.launchedBy, { threadId: coordinator.threadId });
+      assert.equal(shell?.lineage.parentThreadId, null);
+      assert.isUndefined(shell?.delegatedFrom);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
 it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
