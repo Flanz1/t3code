@@ -45,6 +45,8 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SettleThreadButton } from "./SettleThreadButton";
+import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
+import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -95,6 +97,9 @@ export const ChatHeader = memo(function ChatHeader({
   const activeProjectName = activeProject?.isScratch ? gt("No project") : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
+  const showLineage = useClientSettings(
+    (settings) => resolveThreadDetailsVisibility(settings).lineage,
+  );
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
@@ -417,6 +422,16 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {isServerThread && showLineage ? (
+        // The coordinator layout's right panel has no details card, so lineage opens from here.
+        <ThreadRelationshipsPanel
+          environmentId={activeThreadEnvironmentId}
+          threadId={activeThreadId}
+          showLineage
+          showSideChats={false}
+          presentation="popover"
+        />
+      ) : null}
       {onSettleThread ? (
         <SettleThreadButton onSettle={onSettleThread} shortcutLabel={settleShortcutLabel} />
       ) : null}
