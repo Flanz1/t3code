@@ -5840,6 +5840,7 @@ describe("OrchestratorMcpService thread list", () => {
                 ...thread,
                 mayBeLive: isLiveSubagentShell(thread),
                 hasRemoteTasks: false,
+                scheduled: false,
               })),
             ),
           getShellSnapshot: (options) => {

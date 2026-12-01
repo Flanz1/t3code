@@ -191,6 +191,7 @@ export function useThreadListV2(input: {
                   (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
               ),
           ),
+          projectsWithoutScheduledTab,
         ),
       }),
     [

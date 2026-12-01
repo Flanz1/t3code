@@ -32,6 +32,7 @@ import {
   type ThreadPullRequestLink,
   isLiveSubagentShell,
   isListedThreadLineage,
+  ScheduledTaskId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -50,6 +51,7 @@ import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { loadSubscriberShellSnapshot } from "./ShellStream.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
   buildBoundedThreadProjection,
@@ -174,6 +176,10 @@ const assertShellIndexCoversShells = Effect.fnUntraced(function* () {
     snoozedUntil: iso(row.snoozedUntil),
   });
   assert.deepEqual(index.map(trimmed), shells.map(trimmed));
+  assert.deepEqual(
+    index.map((entry) => entry.scheduled),
+    shells.map((shell) => shell.scheduledTaskId != null),
+  );
   shells.forEach((shell, position) => {
     if (isLiveSubagentShell(shell)) assert.isTrue(index[position]?.mayBeLive, shell.id);
   });
@@ -3598,6 +3604,106 @@ it.effect("SQL list older settled threads below a cursor", () =>
       threadIds: [],
       counts: [{ projectId: ProjectId.make("project:b"), count: 1 }],
     });
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("SQL counts older settled scheduled runs through the shell index", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const now = yield* DateTime.now;
+    const id = (name: string) => ThreadId.make(`thread:scheduled-older:${name}`);
+    const at = (day: number) => DateTime.makeUnsafe(Date.UTC(2026, 9, day, 12));
+    const createThread = (name: string, settledDay: number | null, scheduled: boolean) =>
+      store.apply({
+        id: EventId.make(`event:scheduled-older:${name}`),
+        type: "thread.created",
+        threadId: id(name),
+        occurredAt: now,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: id(name),
+          projectId: ProjectId.make("project:scheduled"),
+          title: name,
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          ...(scheduled ? { scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit") } : {}),
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id(name) },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: settledDay === null ? null : "settled",
+          settledAt: settledDay === null ? null : at(settledDay),
+          snoozedUntil: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+    // 25 newest settled stay in the shell; days 1-4 are older: two scheduled runs, two own threads.
+    for (let day = 5; day < 30; day += 1) yield* createThread(`new-${day}`, day, day % 2 === 0);
+    yield* createThread("older-run-1", 1, true);
+    yield* createThread("older-run-2", 2, true);
+    yield* createThread("older-own-1", 3, false);
+    yield* createThread("older-own-2", 4, false);
+    yield* createThread("unsettled-run", null, true);
+
+    const { tracer, statements } = traceSqlStatements();
+    const index = yield* store.listActiveShellIndex().pipe(Effect.withTracer(tracer));
+    assert.sameMembers(
+      index.filter((entry) => entry.scheduled).map((entry) => entry.id),
+      [
+        ...Array.from({ length: 25 }, (_, offset) => offset + 5)
+          .filter((day) => day % 2 === 0)
+          .map((day) => id(`new-${day}`)),
+        id("older-run-1"),
+        id("older-run-2"),
+        id("unsettled-run"),
+      ],
+    );
+    yield* assertShellIndexCoversShells();
+    // The flag comes from migration 122's partial index, not from parsing every payload.
+    const indexQuery = statements.find((statement) =>
+      statement.includes("FROM orchestration_v2_projection_threads t"),
+    );
+    const plan = (yield* queryPlan(indexQuery)).join("\n");
+    assert.include(plan, "orchestration_v2_projection_threads_scheduled_idx");
+    assert.include(plan, "orchestration_v2_projection_threads_active_shell_idx");
+
+    const sql = yield* SqlClient.SqlClient;
+    const { snapshot } = yield* loadSubscriberShellSnapshot({
+      sql,
+      listShellIndex: store.listActiveShellIndex(),
+      readThreads: (threadIds) =>
+        store.readShellSnapshot({
+          location: "active",
+          ...(threadIds === undefined ? {} : { threadIds }),
+        }),
+      listProjects: Effect.succeed([]),
+      latestSequence: Effect.succeed(0),
+      options: { omitIdleSubagents: true, omitOlderSettled: true },
+    });
+    assert.deepEqual(snapshot.olderSettled?.counts, [
+      { projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 2 },
+    ]);
+    assert.notInclude(
+      snapshot.threads.map((thread) => thread.id),
+      id("older-run-1"),
+    );
+
+    // Count re-reads below the same cut agree with the snapshot.
+    assert.deepEqual(
+      (yield* store.listOlderSettledThreads({
+        before: { settledAt: DateTime.formatIso(at(5)) },
+        limit: 0,
+      })).counts,
+      [{ projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 2 }],
+    );
   }).pipe(Effect.provide(layerTest)),
 );
 

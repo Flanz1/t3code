@@ -526,6 +526,8 @@ export interface ActiveShellIndexEntry extends Pick<
   readonly mayBeLive: boolean;
   /** Whether it delegated a task to a linked environment, whose clients nest that task under it. */
   readonly hasRemoteTasks: boolean;
+  /** Whether a scheduled task started it (`scheduledTaskId`). */
+  readonly scheduled: boolean;
 }
 
 /** What thread listings filter and order an active thread by, without building its shell. */
@@ -9901,6 +9903,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly snoozed_until: string | null;
         readonly may_be_live: number;
         readonly has_remote_tasks: number;
+        readonly scheduled: number;
       }>`
         SELECT
           t.thread_id,
@@ -9963,7 +9966,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             WHERE subagent.origin = 'app_owned'
               AND subagent.child_thread_id IS NULL
               AND json_type(subagent.payload_json, '$.remoteChild') = 'object'
-          ) AS has_remote_tasks
+          ) AS has_remote_tasks,
+          -- One list through migration 122's partial index, which only scheduled threads enter.
+          -- Its WHERE terms must match the index's exactly for SQLite to use it.
+          t.thread_id IN (
+            SELECT scheduled.thread_id FROM orchestration_v2_projection_threads scheduled
+            WHERE scheduled.deleted_at IS NULL
+              AND scheduled.archived_at IS NULL
+              AND CASE WHEN json_valid(scheduled.payload_json)
+                THEN json_type(scheduled.payload_json, '$.scheduledTaskId') END = 'text'
+          ) AS scheduled
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL
@@ -9992,6 +10004,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
         mayBeLive: row.may_be_live === 1,
         hasRemoteTasks: row.has_remote_tasks === 1,
+        scheduled: row.scheduled === 1,
       }));
     }, Effect.mapError(shellSnapshotReadError));
 
@@ -10110,7 +10123,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       // ISO strings in one format, so string order is time order.
       const older = sql`
         SELECT t.thread_id, t.project_id,
-          json_extract(t.payload_json, '$.settledAt') AS settled_at
+          json_extract(t.payload_json, '$.settledAt') AS settled_at,
+          json_type(t.payload_json, '$.scheduledTaskId') = 'text' AS scheduled
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL
@@ -10140,9 +10154,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const countRows =
         limit !== 0
           ? []
-          : yield* sql<{ readonly project_id: string; readonly count: number }>`
+          : yield* sql<{
+              readonly project_id: string;
+              readonly count: number;
+              readonly scheduled_count: number;
+            }>`
               WITH older AS (${older})
-              SELECT older.project_id, COUNT(*) AS count FROM older
+              SELECT older.project_id, COUNT(*) AS count,
+                COALESCE(SUM(older.scheduled), 0) AS scheduled_count
+              FROM older
               WHERE ${belowCursor}
               GROUP BY older.project_id
             `;
@@ -10151,6 +10171,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         counts: countRows.map((row) => ({
           projectId: ProjectId.make(row.project_id),
           count: row.count,
+          ...(row.scheduled_count > 0 ? { scheduledCount: row.scheduled_count } : {}),
         })),
       };
     }, Effect.mapError(shellSnapshotReadError));
