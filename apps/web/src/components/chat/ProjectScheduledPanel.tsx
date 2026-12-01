@@ -165,8 +165,9 @@ function ProjectScheduledTask(props: {
           <RightPanelGroupSection
             label={gt("Runs", { $context: "scheduled task run threads" })}
             count={threads.length}
-            storageKey={`${KEY_PREFIX}:runs-expanded:${task.id}`}
+            storageKey={`${KEY_PREFIX}:runs-expanded:${props.environmentId}:${task.id}`}
             defaultExpanded
+            headingLevel="h4"
           >
             <CappedThreadRows threads={threads} panelRef={props.panelRef} />
           </RightPanelGroupSection>

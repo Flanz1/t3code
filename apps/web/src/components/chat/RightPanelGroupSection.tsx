@@ -12,7 +12,10 @@ export function RightPanelGroupSection(props: {
   readonly defaultExpanded: boolean;
   /** The `<li>` rows. They are not mounted while the group is collapsed. */
   readonly children: ReactNode;
+  /** One level down when the group sits under a row with its own heading. */
+  readonly headingLevel?: "h3" | "h4";
 }) {
+  const Heading = props.headingLevel ?? "h3";
   const listId = useId();
   const [expanded, setExpanded] = useLocalStorage(
     props.storageKey,
@@ -21,7 +24,7 @@ export function RightPanelGroupSection(props: {
   );
   return (
     <section className="mb-3" aria-label={props.label}>
-      <h3>
+      <Heading>
         <CollapsibleSectionHeader
           expanded={expanded}
           aria-controls={listId}
@@ -30,7 +33,7 @@ export function RightPanelGroupSection(props: {
         >
           {props.label}
         </CollapsibleSectionHeader>
-      </h3>
+      </Heading>
       {/* The list stays mounted (empty) so aria-controls always names an element. */}
       <ul id={listId} className="flex flex-col">
         {expanded ? props.children : null}

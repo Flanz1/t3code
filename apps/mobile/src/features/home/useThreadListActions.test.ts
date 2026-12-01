@@ -76,6 +76,9 @@ vi.mock("../../state/session", () => ({
 vi.mock("../../state/presentation", () => ({
   connectedEnvironmentIdsAtom: "connected-environments",
 }));
+vi.mock("../../state/projects", () => ({
+  projectsWithoutScheduledTabAtom: "projects-without-scheduled-tab",
+}));
 vi.mock("../../state/server", () => ({
   environmentServerConfigsAtom: "server-configs",
 }));
@@ -94,7 +97,9 @@ vi.mock("../../state/atom-registry", async () => {
             ? state.holdingRows
             : atom === "thread-shells"
               ? state.shells
-              : atom === "queued-thread-keys" || atom === "pending-sync"
+              : atom === "queued-thread-keys" ||
+                  atom === "pending-sync" ||
+                  atom === "projects-without-scheduled-tab"
                 ? new Set<string>()
                 : new Map(
                     [...state.scopes.keys()].map((environmentId) => [

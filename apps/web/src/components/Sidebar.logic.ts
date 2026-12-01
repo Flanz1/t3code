@@ -6,6 +6,7 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
+import { isLeftToScheduledTab } from "@t3tools/client-runtime/state/thread-inbox";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -595,10 +596,11 @@ export async function deleteSelectedThreadEntries<
 }
 
 /**
- * `delegatedUnderParent` holds the tasks linked environments run for a thread
- * the sidebar lists, by thread key; they show under that thread, as subagents do.
+ * Every thread sidebar search can find. `delegatedUnderParent` holds the tasks linked
+ * environments run for a thread the sidebar lists, by thread key; they show under that
+ * thread, as subagents do.
  */
-export function filterSidebarV2VisibleThreads<
+export function filterSidebarV2SearchableThreads<
   T extends Pick<SidebarThreadSummary, "archivedAt" | "environmentId" | "id" | "lineage"> & {
     projectId: string;
     handoff?: SidebarThreadSummary["handoff"];
@@ -626,6 +628,21 @@ export function filterSidebarV2VisibleThreads<
       !movedCopies.has(
         threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
+  );
+}
+
+/** The threads the sidebar lists: searchable ones, less runs left to a Scheduled tab. */
+export function filterSidebarV2VisibleThreads<
+  T extends Parameters<typeof filterSidebarV2SearchableThreads>[0][number] &
+    Parameters<typeof isLeftToScheduledTab>[0],
+>(
+  threads: readonly T[],
+  scopedProjectKeys: ReadonlySet<string> | null,
+  delegatedUnderParent: ReadonlySet<string>,
+  projectsWithoutScheduledTab: ReadonlySet<string>,
+): T[] {
+  return filterSidebarV2SearchableThreads(threads, scopedProjectKeys, delegatedUnderParent).filter(
+    (thread) => !isLeftToScheduledTab(thread, projectsWithoutScheduledTab),
   );
 }
 
@@ -1494,17 +1511,17 @@ export function sortLogicalProjectsForSidebar<
 
 export function sortSidebarV2ProjectGroups<
   TProject extends LogicalSidebarProject,
-  TThread extends ScopedSidebarThread &
-    Pick<SidebarThreadSummary, "environmentId" | "id" | "lineage">,
+  TThread extends ScopedSidebarThread & Parameters<typeof filterSidebarV2VisibleThreads>[0][number],
 >(
   projects: readonly TProject[],
   threads: readonly TThread[],
   sortOrder: SidebarProjectSortOrder,
   delegatedUnderParent: ReadonlySet<string>,
+  projectsWithoutScheduledTab: ReadonlySet<string>,
 ): TProject[] {
   return sortLogicalProjectsForSidebar(
     projects,
-    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent),
+    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent, projectsWithoutScheduledTab),
     sortOrder,
   );
 }

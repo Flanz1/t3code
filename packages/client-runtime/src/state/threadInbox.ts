@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off - Shelf placement timers run in web and native clients, outside an Effect runtime.
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
-import { effectiveSnoozed } from "./threadSettled.ts";
+import { effectiveSnoozed, hasUnseenRunFailure } from "./threadSettled.ts";
 
 type WorkingThreadInput = Pick<
   EnvironmentThreadShell,
@@ -47,6 +47,72 @@ export function asLaunchingThread<T extends EnvironmentThreadShell>(thread: T): 
       updatedAt: thread.updatedAt,
     },
   };
+}
+
+type ScheduledRunInput = Pick<
+  EnvironmentThreadShell,
+  | "environmentId"
+  | "projectId"
+  | "scheduledTaskId"
+  | "settledOverride"
+  | "hasPendingApprovals"
+  | "hasPendingUserInput"
+  | "pendingSubagentRequest"
+  | "pendingGuestMessageCount"
+  | "runtime"
+  | "latestRun"
+  | "lastVisitedAt"
+>;
+
+/** Projects with no Scheduled tab ("No project" chats), keyed `environmentId:projectId`. */
+export function projectKeysWithoutScheduledTab(
+  projects: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly id: string;
+    readonly isScratch?: boolean | undefined;
+  }>,
+): ReadonlySet<string> {
+  return new Set(
+    projects.flatMap((project) =>
+      project.isScratch === true ? [`${project.environmentId}:${project.id}`] : [],
+    ),
+  );
+}
+
+/**
+ * The thread lists' "needs you" states, until handled: an approval, an answer, a guest's
+ * request, a usage limit, or a failure not yet opened. Settling also handles it.
+ */
+function scheduledRunNeedsUser(thread: ScheduledRunInput): boolean {
+  if (thread.settledOverride === "settled") return false;
+  if (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0
+  ) {
+    return true;
+  }
+  if (thread.runtime?.status !== "failed") return false;
+  if (thread.runtime.lastErrorClass === "usage_limit") return true;
+  // A runtime failure without a failed run has nothing to date it, so it stays.
+  return thread.latestRun?.status !== "failed" || hasUnseenRunFailure(thread);
+}
+
+/**
+ * Whether thread lists leave a thread to its project's Scheduled tab: a scheduled task's
+ * thread, unless it needs the user. Searches still include it. A project without that tab
+ * keeps listing its runs, so none is listed nowhere.
+ */
+export function isLeftToScheduledTab(
+  thread: ScheduledRunInput,
+  projectsWithoutScheduledTab: ReadonlySet<string>,
+): boolean {
+  return (
+    thread.scheduledTaskId != null &&
+    !projectsWithoutScheduledTab.has(`${thread.environmentId}:${thread.projectId}`) &&
+    !scheduledRunNeedsUser(thread)
+  );
 }
 
 type InboxThreadInput = Pick<

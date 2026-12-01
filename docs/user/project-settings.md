@@ -52,7 +52,7 @@ Enable **Settings → Source control & issues → Automatically pull** to fast-f
 
 ## Scheduled tasks and webhooks
 
-Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desktop, and mobile). On web and desktop, a project thread's right panel also has a **Scheduled** tab (or **Show project scheduled tasks** in the command palette) with that project's tasks and the threads they run. Those threads stay out of the **Threads** tab; threads started by a task you've since deleted are under **Former tasks**.
+Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desktop, and mobile). On web and desktop, a project thread's right panel also has a **Scheduled** tab (or **Show project scheduled tasks** in the command palette) with that project's tasks and the threads they run. Those threads stay out of the **Threads** tab; threads started by a task you've since deleted are under **Former tasks**. Threads that scheduled runs start also stay out of the sidebar and the mobile thread list unless they need you: an approval, an answer or a guest's request, a usage limit, or a failure you haven't opened. Search still finds them (on mobile, that's how you reach them), and runs without a project stay listed.
 
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
 - **Destination**: Choose **New thread each run**, **One thread (continue conversation)**, or **One thread (fresh session each run)**. Deleting a target thread deletes tasks bound to it; archiving a target thread causes runs to fail (settle it instead).

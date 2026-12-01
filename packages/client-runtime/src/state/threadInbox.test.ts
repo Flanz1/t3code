@@ -1,9 +1,18 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createInboxReturnTracker,
+  isLeftToScheduledTab,
   isThreadWorking,
+  projectKeysWithoutScheduledTab,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
 } from "./threadInbox.ts";
@@ -289,5 +298,71 @@ describe("sortWorkingThreadsBySend", () => {
     expect(
       sortWorkingThreadsBySend([launched, sentFirst, sentLast]).map((thread) => thread.id),
     ).toEqual(["sent-last", "sent-first", "launched"]);
+  });
+});
+
+describe("isLeftToScheduledTab", () => {
+  type Input = Parameters<typeof isLeftToScheduledTab>[0];
+  const projectId = ProjectId.make("project-1");
+  const run = (overrides: Partial<Input> = {}): Input => ({
+    environmentId,
+    projectId,
+    scheduledTaskId: ScheduledTaskId.make("scheduled-task:1"),
+    settledOverride: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    pendingGuestMessageCount: 0,
+    runtime: null,
+    latestRun: null,
+    lastVisitedAt: null,
+    ...overrides,
+  });
+  const failed = (lastErrorClass: string | null = null) =>
+    ({
+      runtime: { status: "failed", lastErrorClass },
+      latestRun: { status: "failed", completedAt: "2026-06-01T00:10:00.000Z" },
+    }) as unknown as Partial<Input>;
+  const left = (thread: Input) => isLeftToScheduledTab(thread, new Set());
+
+  it("leaves a quiet or working scheduled run out, and no other thread", () => {
+    expect(left(run())).toBe(true);
+    expect(left(run({ runtime: { status: "running" } as Input["runtime"] }))).toBe(true);
+    expect(left(run({ scheduledTaskId: null, hasPendingApprovals: false }))).toBe(false);
+  });
+
+  it("lists a run that needs the user", () => {
+    for (const thread of [
+      run({ hasPendingApprovals: true }),
+      run({ hasPendingUserInput: true }),
+      run({ pendingSubagentRequest: "approval" }),
+      run({ pendingSubagentRequest: "user_input" }),
+      run({ pendingGuestMessageCount: 1 }),
+      run(failed()),
+      run(failed("usage_limit")),
+      // Opening a usage limit does not lift it.
+      run({ ...failed("usage_limit"), lastVisitedAt: "2026-06-01T00:20:00.000Z" }),
+      // A runtime failure without a failed run cannot be dated as seen.
+      run({ runtime: { status: "failed" } as Input["runtime"] }),
+    ]) {
+      expect(left(thread)).toBe(false);
+    }
+  });
+
+  it("drops a run once handled: a failure opened since, or settled", () => {
+    expect(left(run({ ...failed(), lastVisitedAt: "2026-06-01T00:20:00.000Z" }))).toBe(true);
+    expect(left(run({ ...failed(), lastVisitedAt: "2026-06-01T00:05:00.000Z" }))).toBe(false);
+    expect(left(run({ ...failed(), settledOverride: "settled" }))).toBe(true);
+  });
+
+  it("keeps listing runs of a project that has no Scheduled tab", () => {
+    const tabless = projectKeysWithoutScheduledTab([
+      { environmentId, id: projectId, isScratch: true },
+      { environmentId, id: "project-2", isScratch: false },
+    ]);
+    expect(isLeftToScheduledTab(run(), tabless)).toBe(false);
+    expect(isLeftToScheduledTab(run({ projectId: ProjectId.make("project-2") }), tabless)).toBe(
+      true,
+    );
   });
 });
