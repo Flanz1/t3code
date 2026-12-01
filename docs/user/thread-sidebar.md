@@ -44,7 +44,7 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web/deskto
 Enable **Settings → Labs → Coordinator layout** on web/desktop (per device) to work project-first:
 
 - **Projects** replace thread rows in the sidebar, pinned projects first. Clicking a project opens its **coordinator**, a normal thread you use to plan work and direct the project's other threads.
-- **Threads**: every other thread in the project lives in the right panel's **Threads** tab, grouped into **Needs you**, **Working**, **Idle**, and **Resolved** (settled). Click one to open it beside the coordinator, or `Cmd`/`Ctrl`-click to open it in the main view. Send a message to a resolved thread, or un-settle it, to reopen it.
+- **Threads**: every other thread in the project, except those run by [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks), lives in the right panel's **Threads** tab, grouped into **Needs you**, **Working**, **Idle**, and **Resolved** (settled). Click one to open it beside the coordinator, or `Cmd`/`Ctrl`-click to open it in the main view. Send a message to a resolved thread, or un-settle it, to reopen it.
 - **Chats** without a project stay in the sidebar, grouped by day.
 - **Start a fresh coordinator** from a project's menu to begin a clean conversation. The previous coordinator stays in the Threads tab.
 

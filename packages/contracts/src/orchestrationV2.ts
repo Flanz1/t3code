@@ -574,6 +574,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   launchedBy: Schema.optional(OrchestrationV2LaunchedBy),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+  /** The scheduled task whose run started this thread. Only the server sets it. */
+  scheduledTaskId: Schema.optional(ScheduledTaskId),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   lineage: OrchestrationV2AppThreadLineage,
   forkedFrom: Schema.NullOr(
@@ -2536,6 +2538,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   launchedBy: Schema.optional(OrchestrationV2LaunchedBy),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+  /** The scheduled task whose run started this thread. Only the server sets it. */
+  scheduledTaskId: Schema.optional(ScheduledTaskId),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   latestRunId: Schema.NullOr(RunId),
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),

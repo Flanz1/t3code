@@ -12,6 +12,7 @@ import {
   ProviderInstanceId,
   ProviderThreadId,
   RunId,
+  ScheduledTaskId,
   ThreadId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
@@ -152,6 +153,7 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
       launchedBy: { threadId: ThreadId.make("launcher") },
       historyOrigin: "v1_import",
       linkOrigin,
+      scheduledTaskId: ScheduledTaskId.make("scheduled-task:fork-source"),
       tags: ["private"],
     };
     const sourceRun = makeSourceRun("completed");
@@ -169,6 +171,7 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
     assert.isNull(result.targetThread.autoSettleDisabledAt);
     assert.isUndefined(result.targetThread.delegatedFrom);
     assert.isUndefined(result.targetThread.launchedBy);
+    assert.isUndefined(result.targetThread.scheduledTaskId);
     assert.equal(result.targetThread.historyOrigin, "v1_import");
     assert.deepEqual(result.targetThread.linkOrigin, linkOrigin);
     assert.deepEqual(result.targetThread.tags, ["private"]);
