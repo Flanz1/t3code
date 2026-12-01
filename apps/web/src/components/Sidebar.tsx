@@ -1780,7 +1780,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Failed to settle thread"),
+              title: gt("Failed to resolve thread"),
               description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
             }),
           );
@@ -1820,7 +1820,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Failed to un-settle thread"),
+            title: gt("Failed to un-resolve thread"),
             description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
           }),
         );
@@ -2342,9 +2342,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           settlingThreadKeysRef.current.add(activeKey);
           const navigateAfterSettle = planForwardNavigation(activeKey);
           if (navigateAfterSettle) departRouteThread(activeKey);
-          const settled = await run(settleThread(threadRef), gt("Failed to settle thread")).finally(
-            () => settlingThreadKeysRef.current.delete(activeKey),
-          );
+          const settled = await run(
+            settleThread(threadRef),
+            gt("Failed to resolve thread"),
+          ).finally(() => settlingThreadKeysRef.current.delete(activeKey));
           if (
             settled &&
             shouldNavigateAfterThreadPark({
@@ -2364,7 +2365,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           if (
             plan.unsettle &&
-            !(await run(unsettleThread(threadRef), gt("Failed to un-settle thread")))
+            !(await run(unsettleThread(threadRef), gt("Failed to un-resolve thread")))
           )
             return;
           if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt("Failed to wake thread"))))
@@ -2517,7 +2518,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               : []),
             {
               id: "settle",
-              label: gt("Settle ({count})", { count: settlingThreads.length }),
+              label: gt("Resolve ({count})", { count: settlingThreads.length }),
               disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
             },
             ...(canSnoozeSelection
@@ -2982,7 +2983,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt("Failed to update auto-settle"),
+                  title: gt("Failed to update auto-resolve"),
                   description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
                 }),
               );
@@ -3975,7 +3976,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Resolved", { $context: "thread list section" })}
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
@@ -3991,7 +3992,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionPlaceholder
                               key="settled-placeholder"
                               marker="settled-placeholder"
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Resolved", { $context: "thread list section" })}
                               showHint={
                                 from !== null &&
                                 (renderedSettledThreads.length === 0 ||

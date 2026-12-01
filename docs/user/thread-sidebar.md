@@ -25,8 +25,8 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
-- **Pin and reorder**: Pin a thread from its menu (on web and desktop, also from the pin button that appears when you hover or focus its card), or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
-- **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
+- **Pin and reorder**: Pin a thread from its menu (on web and desktop, also from the pin button that appears when you hover or focus its card), or drag threads between **Pinned**, **Active**, and **Resolved** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
+- **Undo** (web/desktop): Unpinning, resolving, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
 ### Working section (beta)
@@ -37,37 +37,37 @@ While enabled, Active is sorted by most recent return (manual reordering is paus
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
+Enable **Settings → Labs → Boring sidebar (group by project)** on web/desktop (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Resolved stay below. In this mode, the Working section and sidebar drag-reordering are disabled (dragging a thread onto the composer still works).
 
 ### Coordinator layout (labs)
 
 Enable **Settings → Labs → Coordinator layout** on web/desktop (per device) to work project-first:
 
 - **Projects** replace thread rows in the sidebar, pinned projects first. Clicking a project opens its **coordinator**, a normal thread you use to plan work and direct the project's other threads.
-- **Threads**: every other thread in the project, except those run by [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks), lives in the right panel's **Threads** tab, grouped into **Needs you**, **Working**, **Idle**, and **Resolved** (settled). Click one to open it beside the coordinator, or `Cmd`/`Ctrl`-click to open it in the main view. Send a message to a resolved thread, or un-settle it, to reopen it.
+- **Threads**: every other thread in the project, except those run by [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks), lives in the right panel's **Threads** tab, grouped into **Needs you**, **Working**, **Idle**, and **Resolved**. Click one to open it beside the coordinator, or `Cmd`/`Ctrl`-click to open it in the main view. Send a message to a resolved thread, or un-resolve it, to reopen it.
 - **Chats** without a project stay in the sidebar, grouped by day.
 - **Start a fresh coordinator** from a project's menu to begin a clean conversation. The previous coordinator stays in the Threads tab.
 
 Turn the setting off to return to the regular sidebar; nothing about your threads changes.
 
-## Settle, snooze, and archive
+## Resolve, snooze, and archive
 
 | Action      | When to use          | Effect                                                                                                                                         |
 | ----------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Settle**  | Task is done for now | Moves to **Settled**; stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`).   |
+| **Resolve** | Task is done for now | Moves to **Resolved**; stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`).  |
 | **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                  |
 | **Archive** | Out of the way       | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents and scheduled tasks) until unarchived. |
 
-> Tip: If a scheduled task targets a thread, settle it instead of archiving—archiving causes scheduled runs to fail.
+> Tip: If a scheduled task targets a thread, resolve it instead of archiving—archiving causes scheduled runs to fail.
 
-### Settlement rules and hooks
+### Resolve rules and hooks
 
-- **Settle the open thread**: Use **Settle** in the thread's header or press `Mod+Shift+S` (web/desktop). **Un-settle** in the thread reverses it.
-- **Automatic settlement**: By default, environments settle threads after 7 days of inactivity or when their linked PR merges/closes (even while your apps are closed). Active work, pending questions/approvals, and waited-on background work block auto-settlement. Configure rules in **Settings → Threads** (per environment or **All environments**), including **Keep threads with a PR**.
-- **Per-thread override**: Open a thread's menu → **Auto-settle behavior → Never** to exempt a single thread.
-- **Drag-to-settle** (web/desktop): Press and drag down/up from a thread's **Settle**, **Un-settle**, or **Wake** button to act on a contiguous range (`Esc` cancels).
-- **Offline settle/snooze**: Queues locally (**Pending** / **Waiting to sync**) and syncs on reconnect; remote changes take precedence if the thread changed in the meantime.
-- **Worktree cleanup on settle**: Enable **Run in the thread's worktree when the thread settles** on a project action (or `"runOnSettle": true` in `t3.json`), e.g. `cargo clean`, to reclaim disk space automatically in worktree threads.
+- **Resolve the open thread**: Use **Resolve** in the thread's header or press `Mod+Shift+S` (web/desktop). **Un-resolve** in the thread reverses it.
+- **Automatic resolving**: By default, environments resolve threads after 7 days of inactivity or when their linked PR merges/closes (even while your apps are closed). Active work, pending questions/approvals, and waited-on background work block automatic resolving. Configure rules in **Settings → Threads** (per environment or **All environments**), including **Keep threads with a PR**.
+- **Per-thread override**: Open a thread's menu → **Auto-resolve behavior → Never** to exempt a single thread.
+- **Drag-to-resolve** (web/desktop): Press and drag down/up from a thread's **Resolve**, **Un-resolve**, or **Wake** button to act on a contiguous range (`Esc` cancels).
+- **Offline resolve/snooze**: Queues locally (**Pending** / **Waiting to sync**) and syncs on reconnect; remote changes take precedence if the thread changed in the meantime.
+- **Worktree cleanup on resolve**: Enable **Run in the thread's worktree when the thread is resolved** on a project action (or `"runOnSettle": true` in `t3.json`), e.g. `cargo clean`, to reclaim disk space automatically in worktree threads.
 
 ### Snooze options
 
@@ -75,7 +75,7 @@ Customize presets in **Settings → Threads → Snooze options** (durations like
 
 ## Link a pull request
 
-The server automatically links open PRs matching an unsettled thread's branch. On web/desktop, right-click any PR link in a thread and choose **Link to thread** or **Unlink from thread** to override it. Linked PRs participate in auto-settlement.
+The server automatically links open PRs matching an unresolved thread's branch. On web/desktop, right-click any PR link in a thread and choose **Link to thread** or **Unlink from thread** to override it. Linked PRs participate in automatic resolving.
 
 ## Find and reference work
 

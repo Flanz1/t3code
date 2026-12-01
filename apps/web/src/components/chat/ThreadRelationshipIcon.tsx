@@ -48,7 +48,7 @@ export function threadRelationshipStatusLabel(
     case "idle":
       return resolve(msg("Idle", { $context: "agent status" }));
     case "settled":
-      return resolve(msg("Settled", { $context: "thread status" }));
+      return resolve(msg("Resolved", { $context: "thread state" }));
     default:
       return resolve(msg("Unknown", { $context: "agent status" }));
   }

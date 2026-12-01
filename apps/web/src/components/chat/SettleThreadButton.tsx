@@ -27,20 +27,20 @@ export function SettleThreadButton(props: {
         <Button
           size="xs"
           variant="ghost-muted"
-          aria-label={gt("Settle thread")}
+          aria-label={gt("Resolve thread")}
           onClick={props.onSettle}
         />
       }
       label={
         props.shortcutLabel
-          ? gt("Settle thread ({shortcut})", { shortcut: props.shortcutLabel })
-          : gt("Settle thread")
+          ? gt("Resolve thread ({shortcut})", { shortcut: props.shortcutLabel })
+          : gt("Resolve thread")
       }
       side="bottom"
     >
       <CheckIcon aria-hidden />
       <span className="max-sm:hidden">
-        <T>Settle</T>
+        <T context="verb, thread action">Resolve</T>
       </span>
     </SharedTooltipTrigger>
   );
@@ -66,7 +66,7 @@ export function SettleThreadInPlaceButton(props: {
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: m(msg("Failed to settle thread")),
+        title: m(msg("Failed to resolve thread")),
         description:
           thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
       }),

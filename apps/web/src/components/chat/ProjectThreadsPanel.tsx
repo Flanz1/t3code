@@ -23,7 +23,7 @@ const GROUP_LABELS = {
   "needs-you": msg("Needs you"),
   working: msg("Working", { $context: "project threads group" }),
   idle: msg("Idle"),
-  resolved: msg("Resolved"),
+  resolved: msg("Resolved", { $context: "thread list section" }),
 } as const satisfies Record<ProjectThreadGroup, unknown>;
 
 /** Resolved starts collapsed so live work stays in view. */

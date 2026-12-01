@@ -347,7 +347,7 @@ export function threadListV2ShowMoreAccessibilityLabel(
 ): string {
   return resolve(
     msg(
-      "{count, plural, one {Show {count} more settled thread} other {Show {count} more settled threads}}",
+      "{count, plural, one {Show {count} more resolved thread} other {Show {count} more resolved threads}}",
     ),
     { count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) },
   );
