@@ -160,6 +160,10 @@ import {
 } from "../state/entities";
 import { isShownUnderParent, visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import {
+  isLeftToScheduledTab,
+  projectKeysWithoutScheduledTab,
+} from "@t3tools/client-runtime/state/thread-inbox";
+import {
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
   threadHasStarted,
@@ -560,13 +564,21 @@ function OpenCommandPaletteDialog(props: {
   };
   // Threads the sidebar shows under their parent open there, so opening a project never lands on one.
   const delegatedUnderParent = useDelegatedUnderParent();
-  const threads = useVisibleThreadShells().filter(
+  const visibleShells = useVisibleThreadShells();
+  const projectsWithoutScheduledTab = projectKeysWithoutScheduledTab(projects);
+  const threads = visibleShells.filter(
     (thread) =>
       !isShownUnderParent(
         { environmentId: thread.environmentId, threadId: thread.id },
         thread.lineage,
         delegatedUnderParent,
-      ),
+      ) && !isLeftToScheduledTab(thread, projectsWithoutScheduledTab),
+  );
+  // Search finds these runs; the recent list, like the sidebar, leaves them out.
+  const unlistedThreadValues = new Set(
+    visibleShells
+      .filter((thread) => isLeftToScheduledTab(thread, projectsWithoutScheduledTab))
+      .map((thread) => `thread:${thread.environmentId}:${thread.id}`),
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const providersByEnvironment = useEnvironmentProviders();
@@ -1060,7 +1072,7 @@ function OpenCommandPaletteDialog(props: {
     ? `thread:${activeThread.environmentId}:${activeThread.id}`
     : null;
   const recentThreadItems = allThreadItems
-    .filter((item) => item.value !== activeThreadValue)
+    .filter((item) => item.value !== activeThreadValue && !unlistedThreadValues.has(item.value))
     .toSorted(
       (left, right) =>
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -

@@ -114,7 +114,7 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
           : [],
       ),
     ),
-    boundScheduledThreadKeys: boundScheduledThreadKeys(scheduledTasks),
+    boundScheduledThreadKeys: boundScheduledThreadKeys(scheduledTasks, projectKeys),
   });
   return (
     <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-2 py-2">

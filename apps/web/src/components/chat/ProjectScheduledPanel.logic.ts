@@ -21,14 +21,20 @@ export interface EnvironmentScheduledTasks {
   readonly tasks: ReadonlyArray<ScheduledTask> | null;
 }
 
-/** The threads tasks are bound to, including ones a task did not start. */
+/**
+ * The threads these projects' tasks are bound to, including ones a task did not start. Only
+ * tasks the Scheduled tab lists count, so a thread the Threads tab hides shows there.
+ */
 export function boundScheduledThreadKeys(
   environments: ReadonlyArray<EnvironmentScheduledTasks>,
+  projectKeys: ReadonlySet<string>,
 ): ReadonlySet<string> {
   return new Set(
     environments.flatMap(({ environmentId, tasks }) =>
       (tasks ?? []).flatMap((task) =>
-        task.threadId === null ? [] : [entityKey(environmentId, task.threadId)],
+        task.threadId === null || !projectKeys.has(entityKey(environmentId, task.projectId))
+          ? []
+          : [entityKey(environmentId, task.threadId)],
       ),
     ),
   );

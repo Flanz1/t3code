@@ -154,15 +154,43 @@ describe("groupScheduledThreads", () => {
 });
 
 describe("boundScheduledThreadKeys", () => {
+  const projectKeys = new Set([entityKey(env1, projectId), entityKey(env2, projectId)]);
+
   it("scopes each bound thread to its environment", () => {
     expect([
-      ...boundScheduledThreadKeys([
-        {
-          environmentId: env1,
-          tasks: [task("a"), task("b", { threadId: ThreadId.make("chat") })],
-        },
-        { environmentId: env2, tasks: null },
-      ]),
+      ...boundScheduledThreadKeys(
+        [
+          {
+            environmentId: env1,
+            tasks: [task("a"), task("b", { threadId: ThreadId.make("chat") })],
+          },
+          { environmentId: env2, tasks: null },
+        ],
+        projectKeys,
+      ),
     ]).toEqual([entityKey(env1, "chat")]);
+  });
+
+  it("hides from Threads only what the Scheduled tab lists", () => {
+    const environments = [
+      {
+        environmentId: env1,
+        tasks: [
+          task("here", { threadId: ThreadId.make("bound-here") }),
+          // Its task is in another project, so this project's Scheduled tab omits both.
+          task("there", { projectId: otherProjectId, threadId: ThreadId.make("bound-there") }),
+        ],
+      },
+    ];
+    const threads = [thread("bound-here"), thread("bound-there")];
+
+    expect([...boundScheduledThreadKeys(environments, projectKeys)]).toEqual([
+      entityKey(env1, "bound-here"),
+    ]);
+    expect(
+      groupScheduledThreads({ threads, environments, projectKeys }).tasks.flatMap((entry) =>
+        entry.threads.map((t) => t.id),
+      ),
+    ).toEqual(["bound-here"]);
   });
 });

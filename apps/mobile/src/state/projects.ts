@@ -1,3 +1,5 @@
+import { projectKeysWithoutScheduledTab } from "@t3tools/client-runtime/state/thread-inbox";
+import { Atom } from "effect/reactivity";
 import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
 
@@ -11,6 +13,10 @@ export const environmentProjects = createEnvironmentProjectAtoms({
   snapshotAtom: environmentSnapshotAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
+/** Where thread lists keep listing scheduled runs, as on web. */
+export const projectsWithoutScheduledTabAtom = Atom.make((get) =>
+  projectKeysWithoutScheduledTab(get(environmentProjects.projectsAtom)),
+);
 export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
   projectAtom: environmentProjects.projectAtom,
 });

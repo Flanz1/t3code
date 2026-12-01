@@ -5,6 +5,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import {
   EnvironmentId,
   ProjectId,
@@ -85,9 +86,12 @@ type TaskList = AsyncResult.AsyncResult<{
 
 const fixture = vi.hoisted(() => ({
   project: null as unknown as EnvironmentProject,
+  /** Other members of the project's logical group. */
+  otherProjects: [] as EnvironmentProject[],
   threads: [] as EnvironmentThreadShell[],
   taskList: null as unknown as Atom.Writable<TaskList>,
   permission: null as unknown as Atom.Atom<boolean>,
+  providers: null as unknown as Atom.Atom<ReadonlyArray<never>>,
   setEnabled: vi.fn(),
   runNow: vi.fn(),
 }));
@@ -96,11 +100,27 @@ vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   useThreadShell: (() => fixture.threads[0]) as never,
   useProject: (() => fixture.project) as never,
-  useProjects: (() => [fixture.project]) as never,
+  useProjects: (() => [...fixture.otherProjects, fixture.project]) as never,
   useThreadShellsForProjectRefs: (() => fixture.threads) as never,
+}));
+// The task editor's reads that need a live environment.
+vi.mock(import("../../state/queries"), async (original) => ({
+  ...(await original()),
+  usePaginatedBranches: (() => ({ refs: [], data: null, error: null })) as never,
+  useThreadSearch: (() => null) as never,
+}));
+vi.mock(import("../../hooks/useSettings"), async (original) => ({
+  ...(await original()),
+  useEnvironmentSettings: (() => DEFAULT_UNIFIED_SETTINGS) as never,
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
+  useEnvironment: (() => ({
+    environmentId: "env-1",
+    label: "Laptop",
+    connection: { phase: "connected" },
+    serverConfig: { environment: { platform: "linux", capabilities: {} } },
+  })) as never,
   useEnvironments: (() => ({
     environments: [
       {
@@ -123,6 +143,7 @@ vi.mock(import("../../state/server"), async (original) => {
     serverEnvironment: {
       ...actual.serverEnvironment,
       scheduledTasksLive: (() => fixture.taskList) as never,
+      providersValueAtom: (() => fixture.providers) as never,
       setScheduledTaskEnabled: {
         ...actual.serverEnvironment.setScheduledTaskEnabled,
         run: fixture.setEnabled,
@@ -173,6 +194,8 @@ function setup() {
   ];
   fixture.taskList = Atom.make(listed([audit, scan, followUp])).pipe(Atom.keepAlive);
   fixture.permission = Atom.make(true);
+  fixture.providers = Atom.make<ReadonlyArray<never>>([]);
+  fixture.otherProjects = [];
   fixture.setEnabled.mockReset().mockReturnValue(Effect.succeed({}));
   fixture.runNow.mockReset().mockReturnValue(Effect.succeed({}));
   return { [Symbol.dispose]: () => window.localStorage.clear() };
@@ -262,6 +285,41 @@ it("pauses, resumes and runs a task with the task commands", async () => {
       input: { id: audit.id },
     }),
   );
+});
+
+it("opens a new task with the panel thread's project selected", async () => {
+  using _storage = setup();
+  const repositoryIdentity = {
+    canonicalKey: "github.com/acme/app",
+    locator: {
+      source: "git-remote",
+      remoteName: "origin",
+      remoteUrl: "https://github.com/acme/app",
+    },
+  };
+  fixture.project = {
+    ...fixture.project,
+    title: "Panel project",
+    repositoryIdentity,
+  } as unknown as EnvironmentProject;
+  // A pinned member is the editor's own default, so only preselection picks the panel's.
+  fixture.otherProjects = [
+    {
+      ...fixture.project,
+      id: ProjectId.make("project-pinned"),
+      title: "Pinned sibling",
+      workspaceRoot: "/repo-sibling",
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+    } as unknown as EnvironmentProject,
+  ];
+  await using screen = await renderPanel();
+
+  await userEvent.click(screen.getByRole("button", { name: "New task" }));
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog).toBeVisible();
+  await expect
+    .poll(() => document.querySelector("#scheduled-task-project")?.textContent)
+    .toBe("Panel project");
 });
 
 it("says when the project has no scheduled tasks", async () => {
