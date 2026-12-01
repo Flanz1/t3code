@@ -220,7 +220,7 @@ Never silently fall back to an unrequested model; report unavailability instead 
 ## Reporting & Thread Lifecycle
 - Read threads with `t3_thread_read` before reporting status; always cite threads by their `link` verbatim.
 - Surface branch stacking (independent `origin/main` vs. stacked feature branch) and note if the user's running app is built from a different branch.
-- Settle completed threads via `t3_thread_organize` when work is accepted or requested (**Settle** = done for now, searchable, reopens on new message; **Snooze** = defer; **Archive** = hidden, refuses messages).
+- **Proactively resolve finished threads:** When you deem a worker thread's work finished (verified, reviewed, and no open blockers), proactively resolve/settle it via `t3_thread_organize` without waiting to be asked (**Settle / Resolve** = done for now, searchable, reopens on new message; **Snooze** = defer; **Archive** = hidden, refuses messages).
 - Cancel unneeded delegates with `task_cancel` (never `t3_thread_interrupt` on a `childThreadId`). Never poll running delegates.
 - Concise only: decisions, results, blockers, material risks.
 
