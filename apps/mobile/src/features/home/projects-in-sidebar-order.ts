@@ -4,7 +4,7 @@ import type { ScopedProjectRef, SidebarProjectGroupingMode } from "@t3tools/cont
 import { Atom } from "effect/reactivity";
 
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
-import { environmentProjects } from "../../state/projects";
+import { environmentProjects, scheduledListingAtom } from "../../state/projects";
 import { environmentThreadShells } from "../../state/threads";
 import { buildHomeProjectScopes, sortHomeProjectScopes } from "./homeThreadList";
 
@@ -42,6 +42,7 @@ const sidebarProjectOrderFamily = Atom.family((mode: SidebarProjectGroupingMode)
       threads: get(environmentThreadShells.threadShellsAtom),
       pendingTasks: [],
       projectSortOrder: "updated_at",
+      scheduledListing: get(scheduledListingAtom),
     }).map((scope) => ({
       memberProjectRefs: scope.projectRefs,
       pinned: scope.pinned,

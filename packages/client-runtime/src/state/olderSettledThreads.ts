@@ -21,6 +21,7 @@ import { request } from "../rpc/client.ts";
 import { createEnvironmentQueryAtomFamily, selectEnvironmentQueryData } from "./runtime.ts";
 import type { EnvironmentShellState } from "./shell.ts";
 import { threadFamilyRead } from "./threadFamilies.ts";
+import { isScheduledThread, type ScheduledListing } from "./threadInbox.ts";
 
 // Rows per page of older settled threads: one "Show more" step of the Settled shelf.
 const OLDER_SETTLED_PAGE_SIZE = 25;
@@ -175,18 +176,18 @@ export function unloadedOlderSettledCount(input: {
     readonly source: OlderSettledRow;
   }>;
   /**
-   * Given, counts only the rows thread lists show: scheduled runs leave them, except in these
-   * projects (`environmentId:projectId`), which have no Scheduled tab. Omit it to count every row.
+   * Given, counts only the rows thread lists show: scheduled runs and bound threads leave them,
+   * except in projects with no Scheduled tab. Omit it to count every row.
    */
-  readonly projectsWithoutScheduledTab?: ReadonlySet<string>;
+  readonly scheduledListing?: ScheduledListing;
 }): number {
   let unloaded = 0;
   for (const scope of input.scopes) {
     const older = input.olderSettled(scope.environmentId);
     if (older === null) continue;
     const listsScheduled = (projectId: ProjectId) =>
-      input.projectsWithoutScheduledTab === undefined ||
-      input.projectsWithoutScheduledTab.has(`${scope.environmentId}:${projectId}`);
+      input.scheduledListing === undefined ||
+      input.scheduledListing.projectsWithoutScheduledTab.has(`${scope.environmentId}:${projectId}`);
     const listedCount = (projectId: ProjectId) =>
       (older.counts.get(projectId) ?? 0) -
       (listsScheduled(projectId) ? 0 : (older.scheduledCounts?.get(projectId) ?? 0));
@@ -198,7 +199,14 @@ export function unloadedOlderSettledCount(input: {
         thread.environmentId === scope.environmentId &&
         (scope.projectIds === null || scope.projectIds.includes(thread.source.projectId)) &&
         isOlderSettledThreadShell(thread.source, older.beforeMs) &&
-        (thread.source.scheduledTaskId == null || listsScheduled(thread.source.projectId))
+        // A scheduled row is already outside the listed count. A server that predates
+        // `scheduledCount` reports none, so every loaded row comes out of its count.
+        (listsScheduled(thread.source.projectId) ||
+          !older.scheduledCounts?.has(thread.source.projectId) ||
+          !isScheduledThread(
+            { ...thread.source, environmentId: thread.environmentId },
+            input.scheduledListing!,
+          ))
       ) {
         unloaded -= 1;
       }

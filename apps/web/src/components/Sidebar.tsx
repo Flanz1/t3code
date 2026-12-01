@@ -36,9 +36,10 @@ import {
   asLaunchingThread,
   createInboxReturnTracker,
   isThreadWorking,
-  projectKeysWithoutScheduledTab,
+  type ScheduledListing,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import { activeThreadSortKey, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { scheduledListingAtom } from "../state/scheduledTasks";
 import {
   nextShownOrder,
   threadSearchMatchKey,
@@ -390,8 +391,8 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
-  /** Their scheduled runs stay listed here, since no Scheduled tab lists them. */
-  readonly projectsWithoutScheduledTab: ReadonlySet<string>;
+  /** Which scheduled runs and bound threads the list leaves to their Scheduled tab. */
+  readonly scheduledListing: ScheduledListing;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -462,7 +463,7 @@ function useSidebarThreads(input: {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly projectsWithoutScheduledTab: ReadonlySet<string>;
+  readonly scheduledListing: ScheduledListing;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -478,7 +479,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     threads,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -528,7 +529,7 @@ function useSidebarThreads(input: {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -550,7 +551,7 @@ function useSidebarThreads(input: {
   // Every held row, listed or not, so the unloaded count leaves it out.
   const settledCount =
     settledThreads.length +
-    olderSettledShelf.unloadedCount(partition.searchableRows, projectsWithoutScheduledTab);
+    olderSettledShelf.unloadedCount(partition.searchableRows, scheduledListing);
   const visibleSettledThreads = (() => {
     const visible = listedSettledThreads.slice(0, settledVisibleCount);
     if (
@@ -689,7 +690,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     serverConfigs,
     optimisticDrop,
     workingShelfEnabled,
@@ -705,7 +706,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
   );
   const listed = new Set(visible);
   const unlisted = searchableRows.filter((thread) => !listed.has(thread));
@@ -1016,7 +1017,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
-  const projectsWithoutScheduledTab = projectKeysWithoutScheduledTab(useProjects());
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1250,7 +1251,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     isSearching: isSearchingThreads,
     scopedProjectKeys: chosenScopeProjectKeys,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     findThread: (key) => threads.find((candidate) => threadShellKey(candidate) === key),
   });
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
@@ -1515,7 +1516,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: sidebarThreads,
     delegatedUnderParent,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: coordinatorLayoutEnabled
@@ -3212,12 +3213,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ) ?? routeDraftThread);
   const attentionByProject = countAttentionByProject(
     coordinatorLayoutEnabled
-      ? filterSidebarV2VisibleThreads(
-          threads,
-          null,
-          delegatedUnderParent,
-          projectsWithoutScheduledTab,
-        )
+      ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent, scheduledListing)
       : [],
   );
   const chatDays = coordinatorLayoutEnabled

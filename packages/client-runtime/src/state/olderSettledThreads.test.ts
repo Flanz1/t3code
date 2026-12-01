@@ -43,6 +43,11 @@ import {
   type OlderSettled,
   type OlderSettledPages,
 } from "./olderSettledThreads.ts";
+import {
+  EMPTY_SCHEDULED_LISTING,
+  scheduledBindingKeys,
+  type ScheduledListing,
+} from "./threadInbox.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const environmentId = EnvironmentId.make("env-a");
@@ -218,27 +223,47 @@ it("leaves scheduled runs out of a listed count, where the project has a Schedul
     counts: new Map([[project, 10]]),
     scheduledCounts: new Map([[project, 4]]),
   });
-  const count = (olderSettled: () => OlderSettled, projectsWithoutScheduledTab?: Set<string>) =>
+  const count = (olderSettled: () => OlderSettled, scheduledListing?: ScheduledListing) =>
     unloadedOlderSettledCount({
       olderSettled,
       scopes: [{ environmentId, projectIds: null }],
       threads: local,
-      ...(projectsWithoutScheduledTab === undefined ? {} : { projectsWithoutScheduledTab }),
+      ...(scheduledListing === undefined ? {} : { scheduledListing }),
     });
 
   // Listed: 6 own threads, one of them loaded.
-  expect(count(withScheduled, new Set())).toBe(5);
+  expect(count(withScheduled, EMPTY_SCHEDULED_LISTING)).toBe(5);
   // Project removal and other totals count every thread.
   expect(count(withScheduled)).toBe(8);
   // No Scheduled tab ("No project"): its runs stay listed.
-  expect(count(withScheduled, new Set([`${environmentId}:${project}`]))).toBe(8);
+  expect(
+    count(withScheduled, {
+      ...EMPTY_SCHEDULED_LISTING,
+      projectsWithoutScheduledTab: new Set([`${environmentId}:${project}`]),
+    }),
+  ).toBe(8);
+  // A loaded bound thread is among the server's scheduledCount, so it is not subtracted twice.
+  expect(
+    count(() => ({ ...withScheduled(), scheduledCounts: new Map([[project, 5]]) }), {
+      ...EMPTY_SCHEDULED_LISTING,
+      boundThreadKeys: new Set(
+        scheduledBindingKeys(environmentId, [{ projectId: project, threadId: "paged-own" }]),
+      ),
+    }),
+  ).toBe(5);
   // A server that predates scheduledCount sends no scheduledTaskId either: the count is as before.
   expect(
     unloadedOlderSettledCount({
       olderSettled: () => ({ ...older, counts: new Map([[project, 10]]) }),
       scopes: [{ environmentId, projectIds: null }],
       threads: [local[1]!],
-      projectsWithoutScheduledTab: new Set(),
+      // That server has bound threads too, but cannot count them: the loaded one still comes out.
+      scheduledListing: {
+        ...EMPTY_SCHEDULED_LISTING,
+        boundThreadKeys: new Set(
+          scheduledBindingKeys(environmentId, [{ projectId: project, threadId: "paged-own" }]),
+        ),
+      },
     }),
   ).toBe(9);
 });

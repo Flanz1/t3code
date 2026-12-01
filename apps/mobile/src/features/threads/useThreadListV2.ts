@@ -1,4 +1,4 @@
-import { projectsWithoutScheduledTabAtom } from "../../state/projects";
+import { scheduledListingAtom } from "../../state/projects";
 import { useAtomValue } from "@effect/atom-react";
 import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -104,7 +104,7 @@ export function useThreadListV2(input: {
     () => observeInbox(workingShelfEnabled ? threads : null, inboxVersion),
     [threads, workingShelfEnabled, inboxVersion],
   );
-  const projectsWithoutScheduledTab = useAtomValue(projectsWithoutScheduledTabAtom);
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   // Compute move availability per section; per-row planning is quadratic.
   const moveAvailability = useMemo(() => {
     const sectionAvailability = (section: "pinned" | "active") =>
@@ -122,7 +122,7 @@ export function useThreadListV2(input: {
           settlementEnvironmentIds: input.settlementEnvironmentIds,
           snoozeEnvironmentIds: input.snoozeEnvironmentIds,
           queuedThreadKeys: input.queuedThreadKeys,
-          projectsWithoutScheduledTab,
+          scheduledListing,
         }),
       });
     return new Map([
@@ -138,7 +138,7 @@ export function useThreadListV2(input: {
     input.settlementEnvironmentIds,
     input.snoozeEnvironmentIds,
     input.queuedThreadKeys,
-    projectsWithoutScheduledTab,
+    scheduledListing,
     workingShelfEnabled,
   ]);
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
@@ -180,7 +180,7 @@ export function useThreadListV2(input: {
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         isListedSettled: isListed,
-        projectsWithoutScheduledTab,
+        scheduledListing,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -191,7 +191,7 @@ export function useThreadListV2(input: {
                   (scope.projectIds === null || scope.projectIds.includes(thread.projectId)),
               ),
           ),
-          projectsWithoutScheduledTab,
+          scheduledListing,
         ),
       }),
     [
@@ -204,7 +204,7 @@ export function useThreadListV2(input: {
       input.settlementEnvironmentIds,
       input.snoozeEnvironmentIds,
       input.queuedThreadKeys,
-      projectsWithoutScheduledTab,
+      scheduledListing,
       input.settledLimit,
       layoutTime,
       workingShelfEnabled,

@@ -3645,13 +3645,30 @@ it.effect("SQL counts older settled scheduled runs through the shell index", () 
           deletedAt: null,
         },
       });
-    // 25 newest settled stay in the shell; days 1-4 are older: two scheduled runs, two own threads.
+    const sql = yield* SqlClient.SqlClient;
+    const bindTask = (taskId: string, projectId: string, thread: string) => sql`
+      INSERT INTO scheduled_tasks (
+        task_id, title, prompt, enabled, schedule_json, project_id, thread_id,
+        workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+        created_by, creation_source, created_at, updated_at, last_run_status, run_count
+      ) VALUES (
+        ${taskId}, ${taskId}, 'prompt', 1, '{}', ${projectId}, ${id(thread)},
+        '{}', '{}', 'full-access', 'default', 'user', 'web', '2026-10-01', '2026-10-01', 'never', 0
+      )
+    `;
+    // 25 newest settled stay in the shell; days 1-4 are older: two scheduled runs, two own
+    // threads, one of which a task of its project is bound to.
     for (let day = 5; day < 30; day += 1) yield* createThread(`new-${day}`, day, day % 2 === 0);
     yield* createThread("older-run-1", 1, true);
     yield* createThread("older-run-2", 2, true);
     yield* createThread("older-own-1", 3, false);
     yield* createThread("older-own-2", 4, false);
     yield* createThread("unsettled-run", null, true);
+    // Before any binding, the index marks exactly the shells a task started.
+    yield* assertShellIndexCoversShells();
+    yield* bindTask("bound-here", "project:scheduled", "older-own-1");
+    // Bound by a task of another project, whose Scheduled tab would not list it.
+    yield* bindTask("bound-elsewhere", "project:other", "older-own-2");
 
     const { tracer, statements } = traceSqlStatements();
     const index = yield* store.listActiveShellIndex().pipe(Effect.withTracer(tracer));
@@ -3663,10 +3680,10 @@ it.effect("SQL counts older settled scheduled runs through the shell index", () 
           .map((day) => id(`new-${day}`)),
         id("older-run-1"),
         id("older-run-2"),
+        id("older-own-1"),
         id("unsettled-run"),
       ],
     );
-    yield* assertShellIndexCoversShells();
     // The flag comes from migration 122's partial index, not from parsing every payload.
     const indexQuery = statements.find((statement) =>
       statement.includes("FROM orchestration_v2_projection_threads t"),
@@ -3675,7 +3692,6 @@ it.effect("SQL counts older settled scheduled runs through the shell index", () 
     assert.include(plan, "orchestration_v2_projection_threads_scheduled_idx");
     assert.include(plan, "orchestration_v2_projection_threads_active_shell_idx");
 
-    const sql = yield* SqlClient.SqlClient;
     const { snapshot } = yield* loadSubscriberShellSnapshot({
       sql,
       listShellIndex: store.listActiveShellIndex(),
@@ -3689,7 +3705,7 @@ it.effect("SQL counts older settled scheduled runs through the shell index", () 
       options: { omitIdleSubagents: true, omitOlderSettled: true },
     });
     assert.deepEqual(snapshot.olderSettled?.counts, [
-      { projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 2 },
+      { projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 3 },
     ]);
     assert.notInclude(
       snapshot.threads.map((thread) => thread.id),
@@ -3702,7 +3718,7 @@ it.effect("SQL counts older settled scheduled runs through the shell index", () 
         before: { settledAt: DateTime.formatIso(at(5)) },
         limit: 0,
       })).counts,
-      [{ projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 2 }],
+      [{ projectId: ProjectId.make("project:scheduled"), count: 4, scheduledCount: 3 }],
     );
   }).pipe(Effect.provide(layerTest)),
 );

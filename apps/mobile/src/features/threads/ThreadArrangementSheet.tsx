@@ -20,7 +20,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { deriveThreadArrangementSizing } from "../../lib/layout";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { projectsWithoutScheduledTabAtom } from "../../state/projects";
+import { scheduledListingAtom } from "../../state/projects";
 import { steadyNavigationThreadShellsAtom, steadyShellsHoldingAtom } from "../../state/threads";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
@@ -195,7 +195,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
   const { moveThread } = useThreadListActions();
   const { workingShelfEnabled } = useThreadListV2ShelfPreferences();
   const now = useThreadListNow(threads);
-  const projectsWithoutScheduledTab = useAtomValue(projectsWithoutScheduledTabAtom);
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const [expanded, setExpanded] = useState({ snoozed: false, settled: false });
   const [settledVisibleCount, setSettledVisibleCount] = useState(
     THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
@@ -214,7 +214,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       pendingOrder,
       settlementEnvironmentIds: new Set(configs.keys()),
       snoozeEnvironmentIds: new Set(configs.keys()),
-      projectsWithoutScheduledTab,
+      scheduledListing,
     };
     const pinned = getThreadListV2OrderedSection({ ...shared, section: "pinned" });
     const active = getThreadListV2OrderedSection({ ...shared, section: "active" });
@@ -223,7 +223,7 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
       (thread) =>
         thread.archivedAt === null &&
         !visible.has(keyOf(thread)) &&
-        !isLeftToScheduledTab(thread, projectsWithoutScheduledTab),
+        !isLeftToScheduledTab(thread, scheduledListing),
     );
     return {
       pinned,
@@ -240,13 +240,13 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     queuedThreadKeys,
     pendingOrder,
     workingShelfEnabled,
-    projectsWithoutScheduledTab,
+    scheduledListing,
   ]);
   const listedSettled = sections.settled.filter(olderSettledShelf.isListed);
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettled);
   const visibleSettled = listedSettled.slice(0, settledVisibleCount);
   const settledCount =
-    sections.settled.length + olderSettledShelf.unloadedCount(threads, projectsWithoutScheduledTab);
+    sections.settled.length + olderSettledShelf.unloadedCount(threads, scheduledListing);
   const planners = useMemo(() => {
     const planner = (section: "pinned" | "active") =>
       createThreadMovePlanner({

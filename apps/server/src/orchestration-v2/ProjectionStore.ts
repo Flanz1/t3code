@@ -526,7 +526,7 @@ export interface ActiveShellIndexEntry extends Pick<
   readonly mayBeLive: boolean;
   /** Whether it delegated a task to a linked environment, whose clients nest that task under it. */
   readonly hasRemoteTasks: boolean;
-  /** Whether a scheduled task started it (`scheduledTaskId`). */
+  /** Whether a scheduled task started it, or a task of its project is bound to it. */
   readonly scheduled: boolean;
 }
 
@@ -9969,12 +9969,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ) AS has_remote_tasks,
           -- One list through migration 122's partial index, which only scheduled threads enter.
           -- Its WHERE terms must match the index's exactly for SQLite to use it.
-          t.thread_id IN (
-            SELECT scheduled.thread_id FROM orchestration_v2_projection_threads scheduled
-            WHERE scheduled.deleted_at IS NULL
-              AND scheduled.archived_at IS NULL
-              AND CASE WHEN json_valid(scheduled.payload_json)
-                THEN json_type(scheduled.payload_json, '$.scheduledTaskId') END = 'text'
+          (
+            t.thread_id IN (
+              SELECT scheduled.thread_id FROM orchestration_v2_projection_threads scheduled
+              WHERE scheduled.deleted_at IS NULL
+                AND scheduled.archived_at IS NULL
+                AND CASE WHEN json_valid(scheduled.payload_json)
+                  THEN json_type(scheduled.payload_json, '$.scheduledTaskId') END = 'text'
+            )
+            -- Bound threads, as clients match them: by a task of the thread's own project.
+            OR (t.thread_id, t.project_id) IN (
+              SELECT bound.thread_id, bound.project_id FROM scheduled_tasks bound
+              WHERE bound.thread_id IS NOT NULL
+            )
           ) AS scheduled
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
@@ -10124,7 +10131,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const older = sql`
         SELECT t.thread_id, t.project_id,
           json_extract(t.payload_json, '$.settledAt') AS settled_at,
-          json_type(t.payload_json, '$.scheduledTaskId') = 'text' AS scheduled
+          (
+            json_type(t.payload_json, '$.scheduledTaskId') IS 'text'
+            OR (t.thread_id, t.project_id) IN (
+              SELECT bound.thread_id, bound.project_id FROM scheduled_tasks bound
+              WHERE bound.thread_id IS NOT NULL
+            )
+          ) AS scheduled
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL

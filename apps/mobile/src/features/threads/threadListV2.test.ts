@@ -458,9 +458,12 @@ describe("scheduled runs", () => {
       threads,
       environmentId: null,
       searchQuery: input.searchQuery ?? "",
-      projectsWithoutScheduledTab: new Set(
-        input.tabless === true ? [`${environmentId}:${threads[0]!.projectId}`] : [],
-      ),
+      scheduledListing: {
+        boundThreadKeys: new Set(),
+        projectsWithoutScheduledTab: new Set(
+          input.tabless === true ? [`${environmentId}:${threads[0]!.projectId}`] : [],
+        ),
+      },
       settledShelfExpanded: true,
       now: NOW,
     })
