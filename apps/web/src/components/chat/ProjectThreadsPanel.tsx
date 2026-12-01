@@ -11,6 +11,7 @@ import { msg, T, useMessages } from "gt-react";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { openSideThread } from "../../lib/sideChatPane";
 import { useClientSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import {
   useProject,
   useProjects,
@@ -25,6 +26,7 @@ import {
   groupProjectThreads,
   type ProjectThreadGroup,
 } from "./ProjectThreadsPanel.logic";
+import { RightPanelGroupSection } from "./RightPanelGroupSection";
 
 const GROUP_LABELS = {
   "needs-you": msg("Needs you"),
@@ -33,13 +35,22 @@ const GROUP_LABELS = {
   resolved: msg("Resolved"),
 } as const satisfies Record<ProjectThreadGroup, unknown>;
 
+/** Groups listed here are collapsible; the rest keep a static heading. */
+const GROUP_DISCLOSURES: Partial<
+  Record<ProjectThreadGroup, { readonly storageKey: string; readonly defaultExpanded: boolean }>
+> = {
+  resolved: { storageKey: "t3code:project-threads:resolved-expanded", defaultExpanded: false },
+};
+
 const NO_PROJECT_REFS: [] = [];
 
-function ProjectThreadRow(props: {
+/** @public Shared with the Scheduled tab's run lists. */
+export function ProjectThreadRow(props: {
   readonly thread: EnvironmentThreadShell;
   readonly panelRef: ScopedThreadRef;
+  readonly resolved: boolean;
 }) {
-  const { thread, panelRef } = props;
+  const { thread, panelRef, resolved } = props;
   const navigate = useNavigate();
   const trigger = useSideThreadTrigger();
   const summary = thread.source.latestVisibleMessage;
@@ -58,16 +69,33 @@ function ProjectThreadRow(props: {
     <li>
       <button
         type="button"
-        className="flex w-full cursor-pointer flex-col gap-0.5 rounded-(--control-radius) px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
+        data-resolved={resolved || undefined}
+        className="group/project-thread flex w-full cursor-pointer flex-col gap-0.5 rounded-(--control-radius) px-2 py-1.5 text-left transition-colors hover:bg-accent/60"
         {...trigger(open)}
       >
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm text-foreground">{thread.title}</span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-sm transition-colors",
+              resolved
+                ? "text-secondary-label group-hover/project-thread:text-foreground group-focus-visible/project-thread:text-foreground"
+                : "text-foreground",
+            )}
+          >
+            {thread.title}
+          </span>
           <span className="shrink-0 text-3xs text-muted-foreground">
             <RelativeTime timestamp={thread.updatedAt} />
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-xs text-muted-foreground",
+            // Greyscale without opacity: muted text is already near the AA floor in light themes.
+            resolved &&
+              "grayscale transition-[filter] group-hover/project-thread:grayscale-0 group-focus-visible/project-thread:grayscale-0",
+          )}
+        >
           <ThreadRowLeadingStatus thread={thread} />
           {summary && summary.role === "assistant" ? (
             <span className="min-w-0 flex-1 truncate">{summary.text.slice(0, 200)}</span>
@@ -121,22 +149,35 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
           <T>No other threads in this project yet.</T>
         </p>
       ) : (
-        groups.map(({ group, threads: groupThreads }) => (
-          <section key={group} className="mb-3" aria-label={messages(GROUP_LABELS[group])}>
-            <h3 className="px-2 pb-1 text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-              {messages(GROUP_LABELS[group])}
-            </h3>
-            <ul className="flex flex-col">
-              {groupThreads.map((thread) => (
-                <ProjectThreadRow
-                  key={`${thread.environmentId}:${thread.id}`}
-                  thread={thread}
-                  panelRef={threadRef}
-                />
-              ))}
-            </ul>
-          </section>
-        ))
+        groups.map(({ group, threads: groupThreads }) => {
+          const label = messages(GROUP_LABELS[group]);
+          const disclosure = GROUP_DISCLOSURES[group];
+          const rows = groupThreads.map((thread) => (
+            <ProjectThreadRow
+              key={`${thread.environmentId}:${thread.id}`}
+              thread={thread}
+              panelRef={threadRef}
+              resolved={group === "resolved"}
+            />
+          ));
+          return disclosure ? (
+            <RightPanelGroupSection
+              key={group}
+              label={label}
+              count={groupThreads.length}
+              {...disclosure}
+            >
+              {rows}
+            </RightPanelGroupSection>
+          ) : (
+            <section key={group} className="mb-3" aria-label={label}>
+              <h3 className="px-2 pb-1 text-3xs font-medium tracking-wide text-muted-foreground uppercase">
+                {label}
+              </h3>
+              <ul className="flex flex-col">{rows}</ul>
+            </section>
+          );
+        })
       )}
     </div>
   );
