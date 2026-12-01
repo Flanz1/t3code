@@ -41,6 +41,8 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SettleThreadInPlaceButton } from "./SettleThreadButton";
+import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
+import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 
 /**
  * A side chat, a subagent, or a project thread as a tab: the thread's own chat, which decides its
@@ -97,6 +99,9 @@ export default function SideThreadPane(props: {
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
+  const showLineage = useClientSettings(
+    (settings) => resolveThreadDetailsVisibility(settings).lineage,
+  );
   const [deleting, setDeleting] = useState(false);
   // Closing an unused side chat deletes it, which would leave the link unreadable.
   const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
@@ -164,12 +169,24 @@ export default function SideThreadPane(props: {
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
           {isProjectThread ? (
-            shell === null ? null : (
-              <SettleThreadInPlaceButton
-                threadRef={threadRef}
-                settled={shell.settledOverride === "settled"}
-              />
-            )
+            <>
+              {/* A tab has no details panel, so its lineage opens from the bar. */}
+              {showLineage ? (
+                <ThreadRelationshipsPanel
+                  environmentId={parentRef.environmentId}
+                  threadId={threadId}
+                  showLineage
+                  showSideChats={false}
+                  presentation="popover"
+                />
+              ) : null}
+              {shell === null ? null : (
+                <SettleThreadInPlaceButton
+                  threadRef={threadRef}
+                  settled={shell.settledOverride === "settled"}
+                />
+              )}
+            </>
           ) : (
             <>
               <SharedTooltipTrigger

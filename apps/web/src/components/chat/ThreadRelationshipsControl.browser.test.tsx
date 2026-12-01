@@ -829,6 +829,65 @@ it("shows which thread launched this one, and nothing once that thread is delete
   await expect.element(page.getByText(/Launched by/)).not.toBeInTheDocument();
 });
 
+it("opens a pane thread's lineage from its bar button, which hides when there is none", async () => {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const environmentId = EnvironmentId.make("local");
+  state.projection = projection;
+  state.relatedShells = [];
+  const bar = () => (
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={projection.thread.id}
+      showLineage
+      showSideChats={false}
+      presentation="popover"
+    />
+  );
+  await using screen = await render(bar());
+  await expect.element(screen.getByRole("button", { name: /Lineage/ })).not.toBeInTheDocument();
+
+  state.projection = {
+    ...projection,
+    thread: { ...projection.thread, launchedBy: { threadId: ThreadId.make("coordinator") } },
+  };
+  state.relatedShells = [
+    {
+      ...projection.thread,
+      id: ThreadId.make("coordinator"),
+      title: "Coordinator",
+      activityRunStatus: "running",
+      status: "running",
+    },
+    {
+      ...projection.thread,
+      id: ThreadId.make("worker"),
+      title: "Worker",
+      lineage: {
+        rootThreadId: projection.thread.id,
+        parentThreadId: projection.thread.id,
+        relationshipToParent: "subagent",
+      },
+      activityRunStatus: "running",
+      status: "running",
+    },
+  ];
+  await screen.rerender(bar());
+  const trigger = screen.getByRole("button", { name: "Lineage · 1 running" });
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "true");
+  const launcherRow = page.getByRole("button", { name: /Launched by Coordinator/ });
+  await expect.element(launcherRow).toBeVisible();
+  // A pointer open leaves no row focused, so none shows a focus ring.
+  await expect.element(launcherRow).not.toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(trigger).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(launcherRow).toHaveFocus();
+});
+
 it("shares the hover delay between adjacent lineage rows", async () => {
   setup();
   state.relatedShells = [
