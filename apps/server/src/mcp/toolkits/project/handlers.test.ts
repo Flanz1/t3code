@@ -450,6 +450,51 @@ it.effect("a worker launched by a thread starts with that thread's tool override
   }),
 );
 
+it.effect("a thread launching another thread must pass modelSelection explicitly", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const { projectId, modelSelection, dependencies } = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      launched,
+      callerThread: {
+        id: ThreadId.make("thread:coordinator"),
+        projectId: ProjectId.make("project:client-target"),
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          model: "claude-opus",
+        },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        activeRunId: "run:coordinator",
+        archivedAt: null,
+        deletedAt: null,
+      } as unknown as OrchestrationV2ThreadShell,
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
+      ),
+    );
+
+    const omitted = yield* toolkit
+      .handle("t3_thread_launch", { projectId, title: "Worker" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    expect(omitted.at(-1)?.result).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("modelSelection"),
+    });
+    expect(launched).toHaveLength(0);
+
+    const explicit = yield* toolkit
+      .handle("t3_thread_launch", { projectId, title: "Worker", modelSelection })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    expect(explicit.at(-1)?.isFailure).toBe(false);
+    expect(launched).toHaveLength(1);
+    expect(launched[0]?.modelSelection).toEqual(modelSelection);
+  }),
+);
+
 it.effect("a launch with a model its provider does not advertise creates no thread", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];

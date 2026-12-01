@@ -430,6 +430,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 }),
             ),
           );
+        // A thread launching another thread must pick a model explicitly rather than
+        // silently inheriting its own (e.g. a high-effort coordinator spawning workers).
+        if (!replaying && caller !== undefined && validatedModelSelection === undefined)
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "Pass modelSelection explicitly when launching a thread from another thread; the caller's model is not inherited. Call orchestrator_capabilities to list providers, models, and options. No thread was created.",
+          });
         // A caller outside a thread has nothing to inherit, so it starts with the
         // project's effective defaults, as the composer does. Its mode stays
         // within the ceiling it was approved with.
@@ -437,7 +445,6 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const modelSelection =
           launchedModel ??
           validatedModelSelection ??
-          caller?.modelSelection ??
           (projectDefaults
             ? resolveNewThreadModelSelection({
                 defaultSelection: projectDefaults.defaultModelSelection,
