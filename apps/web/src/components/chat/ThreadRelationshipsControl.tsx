@@ -62,7 +62,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
@@ -543,6 +543,8 @@ function DelegatedFromRow(props: {
 /** Lineage behind a bar button, for a thread shown where it has no details panel. */
 function ThreadLineagePopover(props: {
   readonly runningCount: number;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   readonly children: ReactNode;
 }) {
   const gt = useGT();
@@ -552,7 +554,7 @@ function ThreadLineagePopover(props: {
       ? gt("Lineage · {runningCount} running", { runningCount: props.runningCount })
       : gt("Lineage", { $context: "thread details section: parent and child agents" });
   return (
-    <Popover>
+    <Popover open={props.open} onOpenChange={props.onOpenChange}>
       <SharedTooltipTrigger render={<span className="flex shrink-0" />} label={label} side="bottom">
         <PopoverTrigger render={<Button size="xs" variant="ghost-muted" aria-label={label} />}>
           <NetworkIcon aria-hidden />
@@ -633,6 +635,9 @@ export function ThreadRelationshipsPanel(props: {
   const mergeErrorToastId = useRef<string | null>(null);
   const detachErrorToastId = useRef<string | null>(null);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const [lineagePopoverOpen, setLineagePopoverOpen] = useState(false);
+  const lineageHeadingId = useId();
+  const sideChatsHeadingId = useId();
   // Derive graphs after hooks to preserve their compiler cache.
   const providers = providersByEnvironment.get(props.environmentId);
   const derivedProviderEntries = deriveProviderInstanceEntries(providers ?? []);
@@ -808,6 +813,8 @@ export function ThreadRelationshipsPanel(props: {
 
   // Idle children can be omitted from the shell; opening one loads its own detail.
   const openThread = (threadId: ThreadId) => {
+    // Opening a row closes the popover, even when it names the thread already in view.
+    setLineagePopoverOpen(false);
     const routeRef = resolveThreadOpenRoute(
       scopeThreadRef(props.environmentId, threadId),
       graph.nodes.get(threadId)?.thread ?? null,
@@ -821,6 +828,7 @@ export function ThreadRelationshipsPanel(props: {
 
   // A subagent or side chat of this thread opens beside it or in its place, as the click asks.
   const openSideThreadRow = (threadId: ThreadId, intent: SideThreadOpenIntent) => {
+    setLineagePopoverOpen(false);
     openSideThread({
       threadRef: scopeThreadRef(props.environmentId, threadId),
       panelRef: ref,
@@ -1189,7 +1197,7 @@ export function ThreadRelationshipsPanel(props: {
 
   const lineageSection = lineageVisible ? (
     <ThreadDetailsSection
-      headingId="thread-details-lineage-heading"
+      headingId={lineageHeadingId}
       title={
         runningCount > 0
           ? gt("Lineage · {runningCount} running", { runningCount })
@@ -1268,7 +1276,11 @@ export function ThreadRelationshipsPanel(props: {
 
   if (props.presentation === "popover") {
     return lineageSection === null ? null : (
-      <ThreadLineagePopover runningCount={runningCount}>
+      <ThreadLineagePopover
+        runningCount={runningCount}
+        open={lineagePopoverOpen}
+        onOpenChange={setLineagePopoverOpen}
+      >
         <TooltipProvider>{lineageSection}</TooltipProvider>
       </ThreadLineagePopover>
     );
@@ -1279,7 +1291,7 @@ export function ThreadRelationshipsPanel(props: {
       {lineageSection}
       {sideChatsVisible ? (
         <ThreadDetailsSection
-          headingId="thread-details-side-chats-heading"
+          headingId={sideChatsHeadingId}
           title={
             runningSideChats > 0
               ? gt("Side chats · {runningSideChats} running", { runningSideChats })

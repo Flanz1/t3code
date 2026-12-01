@@ -821,6 +821,15 @@ it("shows which thread launched this one, and nothing once that thread is delete
   await row.click();
   await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/coordinator"));
 
+  // An unloaded or archived launcher is still named by the titles lookup.
+  state.projection = launcher("unloaded-coordinator");
+  state.relatedShells = [];
+  state.threadTitles = { "unloaded-coordinator": "Earlier coordinator" };
+  await screen.rerender(panel());
+  await expect
+    .element(screen.getByRole("button", { name: /Launched by Earlier coordinator/ }))
+    .toBeVisible();
+
   // Deleted and unknown threads are absent from the titles lookup.
   state.projection = launcher("deleted-coordinator");
   state.relatedShells = [];
@@ -886,6 +895,9 @@ it("opens a pane thread's lineage from its bar button, which hides when there is
   await expect.element(trigger).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(launcherRow).toHaveFocus();
+  // Opening a row closes the popover, even for the thread already in view.
+  await userEvent.keyboard("{Enter}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
 });
 
 it("shares the hover delay between adjacent lineage rows", async () => {
