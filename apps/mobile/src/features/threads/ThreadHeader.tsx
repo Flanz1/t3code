@@ -38,7 +38,7 @@ export function ThreadHeader(props: {
     ...(props.onSettle
       ? [
           {
-            accessibilityLabel: gt("Settle", { $context: "verb, thread action" }),
+            accessibilityLabel: gt("Resolve", { $context: "verb, thread action" }),
             icon: "checkmark",
             onPress: props.onSettle,
           } satisfies AppBarAction,

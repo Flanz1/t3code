@@ -108,11 +108,11 @@ it("keeps the Escape that cancels a rename from also reaching window shortcuts",
 it("settles the open thread from the header button, which is absent when it cannot settle", async () => {
   const onSettleThread = vi.fn();
   await using screen = await render(header("New thread", { onSettleThread }));
-  await screen.getByRole("button", { name: "Settle thread" }).click();
+  await screen.getByRole("button", { name: "Resolve thread" }).click();
   expect(onSettleThread).toHaveBeenCalledOnce();
 
   await screen.rerender(header("New thread"));
   await expect
-    .element(screen.getByRole("button", { name: "Settle thread" }))
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
     .not.toBeInTheDocument();
 });

@@ -72,13 +72,13 @@ it("offers Settle for a project thread opened in the panel, and hides it once de
   panelThread.detailStatus = "idle";
   await using screen = await render(pane());
   await expect.element(screen.getByRole("heading", { name: "Tidy the README" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Settle thread" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Resolve thread" })).toBeVisible();
 
   panelThread.shell = projectThread({ deletedAt: "2026-11-30T22:00:00.000Z" });
   await screen.rerender(pane());
   await expect.element(screen.getByText("This thread is no longer available.")).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "Settle thread" }))
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
     .not.toBeInTheDocument();
 
   panelThread.shell = null;
@@ -86,6 +86,6 @@ it("offers Settle for a project thread opened in the panel, and hides it once de
   await screen.rerender(pane());
   await expect.element(screen.getByText("This thread is no longer available.")).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "Settle thread" }))
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
     .not.toBeInTheDocument();
 });

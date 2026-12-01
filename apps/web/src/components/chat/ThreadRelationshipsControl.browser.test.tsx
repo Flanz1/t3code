@@ -777,7 +777,7 @@ it("lists the threads a coordinator launched with their status and working subag
   await expect.element(working.getByText("1 subagent working")).toBeInTheDocument();
   await expect
     .element(
-      screen.getByRole("button", { name: /Write the docs/ }).getByText("Settled", { exact: true }),
+      screen.getByRole("button", { name: /Write the docs/ }).getByText("Resolved", { exact: true }),
     )
     .toBeVisible();
   // The launched thread's own subagent stays under it, not under the coordinator.

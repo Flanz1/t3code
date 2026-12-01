@@ -34,18 +34,18 @@ it("settles the thread it shows, and hides once settled or when triage is denied
   await using screen = await render(
     <SettleThreadInPlaceButton threadRef={threadRef} settled={false} />,
   );
-  await screen.getByRole("button", { name: "Settle thread" }).click();
+  await screen.getByRole("button", { name: "Resolve thread" }).click();
   expect(settleThread).toHaveBeenCalledExactlyOnceWith(threadRef);
 
   await screen.rerender(<SettleThreadInPlaceButton threadRef={threadRef} settled />);
   await expect
-    .element(screen.getByRole("button", { name: "Settle thread" }))
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
     .not.toBeInTheDocument();
 
   access.denied = true;
   await screen.rerender(<SettleThreadInPlaceButton threadRef={threadRef} settled={false} />);
   await expect
-    .element(screen.getByRole("button", { name: "Settle thread" }))
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
     .not.toBeInTheDocument();
 });
 
@@ -57,12 +57,12 @@ it("reports a failed settle in a toast", async () => {
   );
   const addToast = vi.spyOn(toastManager, "add");
   using _restore = { [Symbol.dispose]: () => addToast.mockRestore() };
-  await screen.getByRole("button", { name: "Settle thread" }).click();
+  await screen.getByRole("button", { name: "Resolve thread" }).click();
   await vi.waitFor(() =>
     expect(addToast).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "error",
-        title: "Failed to settle thread",
+        title: "Failed to resolve thread",
         description: "Server refused",
       }),
     ),

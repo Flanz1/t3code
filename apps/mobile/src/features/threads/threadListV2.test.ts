@@ -336,9 +336,9 @@ describe("resolveThreadListV2Status", () => {
 
 describe("threadListV2ShowMoreAccessibilityLabel", () => {
   it.each([
-    [1, "Show 1 more settled thread"],
-    [2, "Show 2 more settled threads"],
-    [26, "Show 25 more settled threads"],
+    [1, "Show 1 more resolved thread"],
+    [2, "Show 2 more resolved threads"],
+    [26, "Show 25 more resolved threads"],
   ])("announces the next page for %i hidden settled threads", (hiddenCount, expected) => {
     expect(threadListV2ShowMoreAccessibilityLabel(hiddenCount)).toBe(expected);
   });

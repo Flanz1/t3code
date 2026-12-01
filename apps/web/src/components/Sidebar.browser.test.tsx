@@ -676,7 +676,7 @@ describe("sidebar selection menu", () => {
     await userEvent.click(screen.getByText("Thread 0").first(), { button: "right" });
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const settleItem = show.mock.lastCall?.[0].find((item: { id: string }) => item.id === "settle");
-    expect(settleItem?.label).toBe("Settle (1)");
+    expect(settleItem?.label).toBe("Resolve (1)");
     selection.clearSelection();
   });
 });
