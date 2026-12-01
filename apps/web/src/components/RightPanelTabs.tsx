@@ -1661,18 +1661,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
               <SharedTooltipTrigger
                 disabled={addSurfaceMenuOpen}
-                render={<span className="flex shrink-0" />}
+                render={
+                  <MenuTrigger
+                    ref={addSurfaceTriggerRef}
+                    render={
+                      <Button aria-label={gt("Add panel surface")} size="icon-sm" variant="ghost" />
+                    }
+                  />
+                }
                 label={gt("Add panel surface")}
                 side="bottom"
               >
-                <MenuTrigger
-                  ref={addSurfaceTriggerRef}
-                  render={
-                    <Button aria-label={gt("Add panel surface")} size="icon-sm" variant="ghost" />
-                  }
-                >
-                  <Plus className="size-4" />
-                </MenuTrigger>
+                <Plus className="size-4" />
               </SharedTooltipTrigger>
               <MenuPopup
                 align="start"
