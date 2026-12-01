@@ -78,92 +78,99 @@ function ProjectScheduledTask(props: {
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const paused = !task.enabled;
+  const nextRun =
+    task.blockedByPolicy !== undefined ? null : paused ? (
+      gt("Paused")
+    ) : task.schedule.type === "webhook" ? (
+      gt("Listening")
+    ) : task.nextRunAt !== null ? (
+      <ScheduledRelativeLabel value={task.nextRunAt} />
+    ) : (
+      gt("Not scheduled")
+    );
   return (
     <section className="mb-3" aria-label={task.title}>
       <div
-        className="group/scheduled-task flex items-start gap-2 px-2 py-1.5"
+        className="group/scheduled-task flex flex-col gap-0.5 px-2 py-1.5"
         data-paused={paused || undefined}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h3
-              className={cn(
-                "min-w-0 flex-1 truncate text-sm font-normal transition-colors",
-                paused
-                  ? "text-secondary-label group-focus-within/scheduled-task:text-foreground group-hover/scheduled-task:text-foreground"
-                  : "text-foreground",
-              )}
-            >
-              {task.title}
-            </h3>
-            <span className="shrink-0 text-3xs text-muted-foreground">
-              {task.blockedByPolicy !== undefined ? null : paused ? (
-                gt("Paused")
-              ) : task.schedule.type === "webhook" ? (
-                gt("Listening")
-              ) : task.nextRunAt !== null ? (
-                <ScheduledRelativeLabel value={task.nextRunAt} />
-              ) : (
-                gt("Not scheduled")
-              )}
-            </span>
-          </div>
-          <div
+        <div className="flex min-w-0 items-center gap-2">
+          <h3
             className={cn(
-              "flex flex-col gap-0.5 text-xs text-muted-foreground",
-              // Greyscale without opacity: muted text is already near the AA floor in light themes.
-              paused &&
-                "grayscale transition-[filter] group-focus-within/scheduled-task:grayscale-0 group-hover/scheduled-task:grayscale-0",
+              "min-w-0 flex-1 truncate text-sm font-medium transition-colors",
+              paused
+                ? "text-secondary-label group-focus-within/scheduled-task:text-foreground group-hover/scheduled-task:text-foreground"
+                : "text-foreground",
             )}
           >
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>
-                {scheduleLabel(
-                  task.schedule,
-                  timestampFormat,
-                  props.timeZone,
-                  task.nextRunAt,
-                  messages,
-                  locale,
-                )}
-              </span>
-              {task.lastRunStatus !== "never" ? (
-                <span className="flex items-center gap-1">
-                  <Badge variant={scheduledTaskStatusVariant(task.lastRunStatus)}>
-                    {messages(RUN_STATUS_LABELS[task.lastRunStatus])}
-                  </Badge>
-                  {task.lastRunAt !== null ? (
-                    <span className="text-3xs">
-                      <RelativeTime timestamp={task.lastRunAt} />
-                    </span>
-                  ) : null}
-                </span>
-              ) : null}
-              {props.environmentLabel !== null ? (
-                <span className="truncate">{props.environmentLabel}</span>
-              ) : null}
-            </div>
-            {task.blockedByPolicy !== undefined ? <p>{task.blockedByPolicy}</p> : null}
-            {task.lastRunError ? (
-              <p className="line-clamp-2 text-destructive">{task.lastRunError}</p>
-            ) : null}
+            {task.title}
+          </h3>
+          {/* The controls are taller than the title; this keeps line 2 close under it. */}
+          <div className="-my-1 shrink-0">
+            <ScheduledTaskControls
+              environmentId={props.environmentId}
+              task={task}
+              onEdit={props.onEdit}
+            />
           </div>
         </div>
-        <ScheduledTaskControls
-          environmentId={props.environmentId}
-          task={task}
-          onEdit={props.onEdit}
-        />
+        <div
+          className={cn(
+            "flex flex-col gap-0.5 text-xs text-muted-foreground",
+            // Greyscale without opacity: muted text is already near the AA floor in light themes.
+            paused &&
+              "grayscale transition-[filter] group-focus-within/scheduled-task:grayscale-0 group-hover/scheduled-task:grayscale-0",
+          )}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>
+              {nextRun !== null ? (
+                <>
+                  <span>{nextRun}</span> ·{" "}
+                </>
+              ) : null}
+              {scheduleLabel(
+                task.schedule,
+                timestampFormat,
+                props.timeZone,
+                task.nextRunAt,
+                messages,
+                locale,
+              )}
+            </span>
+            {task.lastRunStatus !== "never" ? (
+              <span className="flex items-center gap-1">
+                <Badge variant={scheduledTaskStatusVariant(task.lastRunStatus)}>
+                  {messages(RUN_STATUS_LABELS[task.lastRunStatus])}
+                </Badge>
+                {task.lastRunAt !== null ? (
+                  <span className="text-3xs">
+                    <RelativeTime timestamp={task.lastRunAt} />
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+            {props.environmentLabel !== null ? (
+              <span className="truncate">{props.environmentLabel}</span>
+            ) : null}
+          </div>
+          {task.blockedByPolicy !== undefined ? <p>{task.blockedByPolicy}</p> : null}
+          {task.lastRunError ? (
+            <p className="line-clamp-2 text-destructive">{task.lastRunError}</p>
+          ) : null}
+        </div>
       </div>
       {threads.length > 0 ? (
-        <RightPanelGroupSection
-          label={gt("Runs", { $context: "scheduled task run threads" })}
-          count={threads.length}
-          storageKey={`${KEY_PREFIX}:runs-expanded:${task.id}`}
-          defaultExpanded
-        >
-          <CappedThreadRows threads={threads} panelRef={props.panelRef} />
-        </RightPanelGroupSection>
+        <div className="ms-2 border-s border-border ps-1">
+          <RightPanelGroupSection
+            label={gt("Runs", { $context: "scheduled task run threads" })}
+            count={threads.length}
+            storageKey={`${KEY_PREFIX}:runs-expanded:${task.id}`}
+            defaultExpanded
+          >
+            <CappedThreadRows threads={threads} panelRef={props.panelRef} />
+          </RightPanelGroupSection>
+        </div>
       ) : task.runCount === 0 ? (
         <p className="px-2 pb-1 text-xs text-muted-foreground">
           <T>No runs yet.</T>
