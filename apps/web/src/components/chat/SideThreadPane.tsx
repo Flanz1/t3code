@@ -180,7 +180,7 @@ export default function SideThreadPane(props: {
                   presentation="popover"
                 />
               ) : null}
-              {shell === null ? null : (
+              {shell === null || shell.deletedAt != null || renderState === "missing" ? null : (
                 <SettleThreadInPlaceButton
                   threadRef={threadRef}
                   settled={shell.settledOverride === "settled"}
