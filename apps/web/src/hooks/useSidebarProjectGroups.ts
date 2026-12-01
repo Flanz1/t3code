@@ -7,7 +7,8 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";
-import { projectKeysWithoutScheduledTab } from "@t3tools/client-runtime/state/thread-inbox";
+import { useAtomValue } from "@effect/atom-react";
+import { scheduledListingAtom } from "../state/scheduledTasks";
 import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../state/entities";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
@@ -18,6 +19,7 @@ export function useSidebarProjectGroups() {
   // real change; reading every tick re-rendered the whole sidebar with it.
   const threads = useQuietThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -51,6 +53,6 @@ export function useSidebarProjectGroups() {
     threads,
     sortOrder,
     delegatedUnderParent,
-    projectKeysWithoutScheduledTab(projects),
+    scheduledListing,
   );
 }

@@ -10,6 +10,7 @@ import {
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import { isLeftToScheduledTab } from "@t3tools/client-runtime/state/thread-inbox";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 import {
   foldSearchQuery,
@@ -53,6 +54,7 @@ import {
   useVisibleThreadShells,
 } from "../../state/entities";
 import { useThreadSearch } from "../../state/queries";
+import { scheduledListingAtom } from "../../state/projects";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreads } from "../../state/threadHandoff";
@@ -240,6 +242,7 @@ export function CommandPalette(props: {
   const sidebarOrderedProjects = useProjectsInSidebarOrder(projects);
   const threads = useVisibleThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const activeThreadRef = parseActiveThreadPath(props.pathname);
   const activeThread = useThreadShell(activeThreadRef);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
@@ -493,6 +496,7 @@ export function CommandPalette(props: {
             project?.title,
             environments.length > 1 ? environment : null,
           ),
+          ...(isLeftToScheduledTab(thread, scheduledListing) ? { searchOnly: true } : {}),
           // Last among threads: picking the thread already open does nothing.
           ...(thread.environmentId === activeThread?.environmentId && thread.id === activeThread.id
             ? { secondary: true }
@@ -528,6 +532,7 @@ export function CommandPalette(props: {
     startTriage,
     threads,
     delegatedUnderParent,
+    scheduledListing,
     triageEnvironmentId,
     gt,
   ]);

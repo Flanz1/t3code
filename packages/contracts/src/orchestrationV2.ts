@@ -2660,8 +2660,9 @@ export const OrchestrationV2OlderSettledCount = Schema.Struct({
   projectId: ProjectId,
   count: NonNegativeInt,
   /**
-   * How many of `count` a scheduled task started, which thread lists leave to the Scheduled tab.
-   * Absent when none, and from servers that predate it.
+   * How many of `count` a scheduled task started or is bound to (by a task of the thread's
+   * project), which thread lists leave to the Scheduled tab. Absent when none, and from servers
+   * that predate it.
    */
   scheduledCount: Schema.optional(NonNegativeInt),
 });

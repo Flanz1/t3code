@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { ScheduledListing } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   isListedSettledThread,
   settledShelfFrontier,
@@ -70,13 +71,13 @@ export function useOlderSettledShelf(input: {
     /** Older settled threads in scope that are not local; add it to the local Settled rows. */
     unloadedCount: (
       threads: ReadonlyArray<EnvironmentThreadShell>,
-      projectsWithoutScheduledTab: ReadonlySet<string>,
+      scheduledListing: ScheduledListing,
     ) =>
       unloadedOlderSettledCount({
         olderSettled: olderOf,
         scopes,
         threads,
-        projectsWithoutScheduledTab,
+        scheduledListing,
       }),
     loading: loaded.some(({ scope }) => pagesOf(scope.environmentId)?.status === "pending"),
     failed: loaded.some(({ scope }) => pagesOf(scope.environmentId)?.status === "failed"),

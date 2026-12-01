@@ -31,6 +31,16 @@ const keys = (results: ReadonlyArray<{ readonly key: string }>) =>
   results.map((entry) => entry.key);
 
 describe("filterCommandPaletteItems", () => {
+  it("leaves search-only threads out of recents but finds them by search", () => {
+    const quiet = { ...item("mac:audit", "Dependency audit", "thread"), searchOnly: true };
+    expect(keys(filterCommandPaletteItems([...items, quiet], "", [], NOW))).not.toContain(
+      "mac:audit",
+    );
+    expect(keys(filterCommandPaletteItems([...items, quiet], "audit", [], NOW))).toEqual([
+      "mac:audit",
+    ]);
+  });
+
   it("ranks like the web palette, whole words first, with every token required", () => {
     // A thread active today outranks a project that matches as well, but not
     // one whose whole name was typed.

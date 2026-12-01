@@ -16,7 +16,8 @@ import { steadyNavigationThreadShellsAtom } from "./threads";
 
 vi.mock("./projects", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { projectsWithoutScheduledTabAtom: Atom.make(new Set<string>()).pipe(Atom.keepAlive) };
+  const empty = { projectsWithoutScheduledTab: new Set(), boundThreadKeys: new Set() };
+  return { scheduledListingAtom: Atom.make(empty).pipe(Atom.keepAlive) };
 });
 vi.mock("./atom-registry", async () => {
   const { AtomRegistry } = await import("effect/reactivity");

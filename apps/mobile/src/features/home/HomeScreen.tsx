@@ -108,6 +108,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { ThreadListFilters } from "./ThreadListFilters";
 import { deriveHomeEmptyState } from "./home-empty-state";
+import { scheduledListingAtom } from "../../state/projects";
 
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
@@ -199,6 +200,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
@@ -709,6 +711,7 @@ export function HomeScreen(props: HomeScreenProps) {
               threads: props.threads,
               pendingTasks: [],
               projectSortOrder: "updated_at",
+              scheduledListing,
             }),
           ).map((scope) => ({
             key: scope.key,

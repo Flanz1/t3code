@@ -6,7 +6,10 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent, movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
-import { isLeftToScheduledTab } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  isLeftToScheduledTab,
+  type ScheduledListing,
+} from "@t3tools/client-runtime/state/thread-inbox";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
@@ -639,10 +642,10 @@ export function filterSidebarV2VisibleThreads<
   threads: readonly T[],
   scopedProjectKeys: ReadonlySet<string> | null,
   delegatedUnderParent: ReadonlySet<string>,
-  projectsWithoutScheduledTab: ReadonlySet<string>,
+  scheduledListing: ScheduledListing,
 ): T[] {
   return filterSidebarV2SearchableThreads(threads, scopedProjectKeys, delegatedUnderParent).filter(
-    (thread) => !isLeftToScheduledTab(thread, projectsWithoutScheduledTab),
+    (thread) => !isLeftToScheduledTab(thread, scheduledListing),
   );
 }
 
@@ -1517,11 +1520,11 @@ export function sortSidebarV2ProjectGroups<
   threads: readonly TThread[],
   sortOrder: SidebarProjectSortOrder,
   delegatedUnderParent: ReadonlySet<string>,
-  projectsWithoutScheduledTab: ReadonlySet<string>,
+  scheduledListing: ScheduledListing,
 ): TProject[] {
   return sortLogicalProjectsForSidebar(
     projects,
-    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent, projectsWithoutScheduledTab),
+    filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent, scheduledListing),
     sortOrder,
   );
 }

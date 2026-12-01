@@ -6,10 +6,14 @@ import {
   ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createInboxReturnTracker,
+  createScheduledListingAtom,
+  EMPTY_SCHEDULED_LISTING,
+  scheduledBindingKeys,
   isLeftToScheduledTab,
   isThreadWorking,
   projectKeysWithoutScheduledTab,
@@ -18,6 +22,11 @@ import {
 } from "./threadInbox.ts";
 
 const environmentId = EnvironmentId.make("environment-1");
+
+function disposableRegistry() {
+  const registry = AtomRegistry.make();
+  return { registry, [Symbol.dispose]: () => registry.dispose() };
+}
 
 function thread(id: string, working: boolean) {
   return {
@@ -307,7 +316,9 @@ describe("isLeftToScheduledTab", () => {
   const run = (overrides: Partial<Input> = {}): Input => ({
     environmentId,
     projectId,
+    id: ThreadId.make("run"),
     scheduledTaskId: ScheduledTaskId.make("scheduled-task:1"),
+    pinnedAt: null,
     settledOverride: null,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
@@ -323,7 +334,22 @@ describe("isLeftToScheduledTab", () => {
       runtime: { status: "failed", lastErrorClass },
       latestRun: { status: "failed", completedAt: "2026-06-01T00:10:00.000Z" },
     }) as unknown as Partial<Input>;
-  const left = (thread: Input) => isLeftToScheduledTab(thread, new Set());
+  const listing = (
+    input: Partial<Parameters<typeof isLeftToScheduledTab>[1]> = {},
+  ): Parameters<typeof isLeftToScheduledTab>[1] => ({ ...EMPTY_SCHEDULED_LISTING, ...input });
+  const left = (thread: Input) => isLeftToScheduledTab(thread, listing());
+  // A thread the user started, which a task of its project continues.
+  const bound = (overrides: Partial<Input> = {}) =>
+    run({ id: ThreadId.make("chat"), scheduledTaskId: undefined, ...overrides });
+  const bindings = (taskProjectId: string = projectId) =>
+    listing({
+      boundThreadKeys: new Set(
+        scheduledBindingKeys(environmentId, [
+          { projectId: taskProjectId, threadId: ThreadId.make("chat") },
+          { projectId: taskProjectId, threadId: null },
+        ]),
+      ),
+    });
 
   it("leaves a quiet or working scheduled run out, and no other thread", () => {
     expect(left(run())).toBe(true);
@@ -355,14 +381,64 @@ describe("isLeftToScheduledTab", () => {
     expect(left(run({ ...failed(), settledOverride: "settled" }))).toBe(true);
   });
 
-  it("keeps listing runs of a project that has no Scheduled tab", () => {
-    const tabless = projectKeysWithoutScheduledTab([
+  it("leaves a bound thread out like a run, with the same exceptions", () => {
+    expect(isLeftToScheduledTab(bound(), bindings())).toBe(true);
+    expect(isLeftToScheduledTab(bound({ settledOverride: "settled" }), bindings())).toBe(true);
+    expect(isLeftToScheduledTab(bound({ hasPendingApprovals: true }), bindings())).toBe(false);
+    expect(isLeftToScheduledTab(bound(failed()), bindings())).toBe(false);
+    // Unbound, or the tasks not loaded yet: listed as any thread.
+    expect(left(bound())).toBe(false);
+    // A task of another project: that thread's Scheduled tab may not list it, so it stays.
+    expect(isLeftToScheduledTab(bound(), bindings("project-2"))).toBe(false);
+    // The same thread id in another environment is another thread.
+    expect(
+      isLeftToScheduledTab(bound({ environmentId: EnvironmentId.make("other") }), bindings()),
+    ).toBe(false);
+  });
+
+  it("keeps a pinned run or bound thread listed", () => {
+    const pinnedAt = "2026-06-01T00:00:00.000Z";
+    expect(left(run({ pinnedAt }))).toBe(false);
+    expect(isLeftToScheduledTab(bound({ pinnedAt }), bindings())).toBe(false);
+  });
+
+  it("keeps listing a project's runs and bound threads where it has no Scheduled tab", () => {
+    const projectsWithoutScheduledTab = projectKeysWithoutScheduledTab([
       { environmentId, id: projectId, isScratch: true },
       { environmentId, id: "project-2", isScratch: false },
     ]);
+    const tabless = listing({ projectsWithoutScheduledTab });
     expect(isLeftToScheduledTab(run(), tabless)).toBe(false);
+    expect(isLeftToScheduledTab(bound(), { ...bindings(), projectsWithoutScheduledTab })).toBe(
+      false,
+    );
     expect(isLeftToScheduledTab(run({ projectId: ProjectId.make("project-2") }), tabless)).toBe(
       true,
     );
+  });
+});
+
+describe("createScheduledListingAtom", () => {
+  it("changes only when a binding or project does, and lists bound threads until tasks load", () => {
+    const projectsAtom = Atom.make([{ environmentId, id: "project-1" }]);
+    type Tasks = AsyncResult.AsyncResult<{
+      tasks: ReadonlyArray<{ projectId: string; threadId: string | null; runCount: number }>;
+    }>;
+    const tasksAtom = Atom.make<Tasks>(AsyncResult.initial());
+    const listingAtom = createScheduledListingAtom({ projectsAtom, tasksAtom: () => tasksAtom });
+    using registry = disposableRegistry();
+    const read = () => registry.registry.get(listingAtom);
+    registry.registry.mount(listingAtom);
+    expect([...read().boundThreadKeys]).toEqual([]);
+
+    const task = { projectId: "project-1", threadId: "chat", runCount: 0 };
+    registry.registry.set(tasksAtom, AsyncResult.success({ tasks: [task] }));
+    const loaded = read();
+    expect([...loaded.boundThreadKeys]).toEqual([`${environmentId}:project-1:chat`]);
+    // A run only updates the task's counters.
+    registry.registry.set(tasksAtom, AsyncResult.success({ tasks: [{ ...task, runCount: 1 }] }));
+    expect(read()).toBe(loaded);
+    registry.registry.set(tasksAtom, AsyncResult.success({ tasks: [] }));
+    expect([...read().boundThreadKeys]).toEqual([]);
   });
 });

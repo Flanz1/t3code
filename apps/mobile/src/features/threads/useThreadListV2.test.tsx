@@ -19,7 +19,8 @@ vi.mock("../../state/threads", () => ({
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: undefined }));
 vi.mock("../../state/projects", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { projectsWithoutScheduledTabAtom: Atom.make(new Set<string>()) };
+  const empty = { projectsWithoutScheduledTab: new Set(), boundThreadKeys: new Set() };
+  return { scheduledListingAtom: Atom.make(empty) };
 });
 
 it("reuses a large thread list across tab renders and updates when its inputs change", async () => {

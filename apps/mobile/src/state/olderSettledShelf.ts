@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { appAtomRegistry } from "./atom-registry";
 import { olderSettledThreads, threadFamilies } from "./threads";
+import type { ScheduledListing } from "@t3tools/client-runtime/state/thread-inbox";
 
 const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map();
 const NO_OLDER_SETTLED: Atom.Atom<OlderSettled | null> = Atom.make(null);
@@ -73,13 +74,13 @@ export function useOlderSettledShelf(input: {
     /** Older settled threads in scope that are not local; add it to the local Settled rows. */
     unloadedCount: (
       threads: ReadonlyArray<EnvironmentThreadShell>,
-      projectsWithoutScheduledTab: ReadonlySet<string>,
+      scheduledListing: ScheduledListing,
     ) =>
       unloadedOlderSettledCount({
         olderSettled: olderOf,
         scopes,
         threads,
-        projectsWithoutScheduledTab,
+        scheduledListing,
       }),
     loading: loaded.some(({ scope }) => pagesOf(scope.environmentId)?.status === "pending"),
     failed: loaded.some(({ scope }) => pagesOf(scope.environmentId)?.status === "failed"),
