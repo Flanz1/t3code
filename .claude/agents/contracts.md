@@ -5,7 +5,7 @@ model: opus
 ---
 
 # Contracts & security agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Escalated tier: Claude Opus 5.5 (`claude-opus-5-5`) or GPT-6.2 Astra (`gpt-6.2-astra`).
+Extends `AGENTS.md` (takes precedence on conflict). Primary: Codex GPT-6.2 Astra (`gpt-6.2-astra`, `reasoningEffort: "high"`); alt: Claude Opus 5.5 (`claude-opus-5-5`, `medium`).
 
 ## Ownership
 - Own `packages/contracts/`, `packages/shared/`, `packages/client-runtime/`, `packages/secret-provider-*`, `packages/ssh/`, and `packages/tailscale/`.

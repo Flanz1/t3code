@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Server agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`) or GPT-6.1 Sol (`gpt-6.1-sol`); escalate to Opus 5.5 / Astra 6.2 for event-sourcing or lifecycle state-machine invariants.
+Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.2 Sol (`gpt-6.2-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for event-sourcing or lifecycle state-machine invariants.
 
 ## Ownership
 - Own `apps/server/` (event-sourced projections, MCP toolkits/handlers, `ThreadSettlementService`, `ThreadManagementService`, orchestration), `packages/provider-*`, `packages/source-control-*`, and `packages/issue-tracker-*`.

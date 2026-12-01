@@ -5,7 +5,7 @@ model: gemini-4-neon
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Always invoked by the coordinator as a fresh `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`).
+Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Always invoked by the **owning worker thread** as a fresh `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`).
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.

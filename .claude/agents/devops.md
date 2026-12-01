@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # DevOps / release agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`) or GPT-6.1 Sol (`gpt-6.1-sol`); escalate to Opus 5.5 / Astra 6.2 for signing or release-pipeline incidents.
+Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.1 Sol (`gpt-6.1-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for signing or release-pipeline incidents.
 
 ## Ownership
 - Own `.github/`, `infra/`, `packaging/`, `scripts/`, workspace build config, dependencies/lockfiles (`pnpm-lock.yaml`), signing, auto-update, and releases.
