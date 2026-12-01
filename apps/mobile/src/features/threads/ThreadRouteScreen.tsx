@@ -1039,6 +1039,14 @@ function ThreadRouteContent(
   }
 
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  // A pending or failed local creation has no server thread to settle yet.
+  const headerCanSettle =
+    canTriageThread &&
+    serverConfig !== null &&
+    creationState === null &&
+    selectedThread.deletedAt == null &&
+    selectedThreadDetailState.status !== "deleted" &&
+    selectedThread.settledOverride !== "settled";
   return (
     <>
       {inspectorHeader}
@@ -1069,11 +1077,7 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
-              {...(canTriageThread &&
-              serverConfig !== null &&
-              selectedThread.settledOverride !== "settled"
-                ? { onSettle: () => void settleThread(selectedThread) }
-                : {})}
+              {...(headerCanSettle ? { onSettle: () => void settleThread(selectedThread) } : {})}
             />
           )
         }

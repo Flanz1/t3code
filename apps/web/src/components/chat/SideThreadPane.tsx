@@ -164,7 +164,7 @@ export default function SideThreadPane(props: {
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
           {isProjectThread ? (
-            shell === null ? null : (
+            shell === null || shell.deletedAt != null || renderState === "missing" ? null : (
               <SettleThreadInPlaceButton
                 threadRef={threadRef}
                 settled={shell.settledOverride === "settled"}
