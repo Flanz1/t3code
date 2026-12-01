@@ -56,6 +56,7 @@ import {
   Files,
   Globe2,
   ListTree,
+  CalendarClock,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -176,6 +177,7 @@ export interface RightPanelTabsProps {
   onAddPullRequests: () => void;
   /** Absent where there is no project whose threads the panel could list. */
   onAddProjectThreads?: (() => void) | undefined;
+  onAddProjectScheduled?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -216,6 +218,7 @@ const SURFACE_DISABLED_REASONS = {
   pullRequest: msg("This thread's branch has no pull request yet."),
   pullRequests: msg("This thread has no linked items."),
   projectThreads: msg("Threads are only available from a project thread."),
+  projectScheduled: msg("Scheduled tasks are only available from a project thread."),
   device: msg("Devices are only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
@@ -242,6 +245,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   pullRequest: msg("No pull request on this branch yet."),
   pullRequests: msg("No linked items available."),
   projectThreads: msg("Available from a project thread."),
+  projectScheduled: msg("Available from a project thread."),
   device: msg("Available from a thread."),
   sideChat: msg("Available after the first message."),
 } as const;
@@ -363,6 +367,7 @@ function RightPanelEmptyState(props: {
   onAddPullRequests: () => void;
   /** Absent where there is no project whose threads the panel could list. */
   onAddProjectThreads?: (() => void) | undefined;
+  onAddProjectScheduled?: (() => void) | undefined;
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
@@ -439,6 +444,18 @@ function RightPanelEmptyState(props: {
             available: props.projectThreadsAvailable === true,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.projectThreads),
             onClick: props.onAddProjectThreads,
+          },
+        ]
+      : []),
+    ...(props.onAddProjectScheduled
+      ? [
+          {
+            label: msg("Scheduled", { $context: "right panel tab: scheduled tasks" }),
+            icon: CalendarClock,
+            shortcut: "C",
+            available: props.projectThreadsAvailable === true,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.projectScheduled),
+            onClick: props.onAddProjectScheduled,
           },
         ]
       : []),
@@ -653,6 +670,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "project-threads":
       return resolve(msg("Threads"));
+    case "project-scheduled":
+      return resolve(msg("Scheduled", { $context: "right panel tab: scheduled tasks" }));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -756,6 +775,8 @@ function SurfaceIcon({
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "project-threads":
       return <ListTree className="size-3 shrink-0" />;
+    case "project-scheduled":
+      return <CalendarClock className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1353,6 +1374,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddProjectScheduled
+      ? [
+          {
+            label: msg("Scheduled", { $context: "right panel tab: scheduled tasks" }),
+            icon: CalendarClock,
+            shortcut: "C",
+            available: props.projectThreadsAvailable === true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.projectScheduled),
+            onClick: props.onAddProjectScheduled,
+          },
+        ]
+      : []),
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -1866,6 +1899,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
             onAddProjectThreads={props.onAddProjectThreads}
+            onAddProjectScheduled={props.onAddProjectScheduled}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}

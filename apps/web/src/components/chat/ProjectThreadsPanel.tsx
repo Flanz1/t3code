@@ -1,8 +1,4 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,23 +6,18 @@ import { msg, T, useMessages } from "gt-react";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { openSideThread } from "../../lib/sideChatPane";
-import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import {
-  useProject,
-  useProjects,
-  useThreadShell,
-  useThreadShellsForProjectRefs,
-} from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeTime } from "../RelativeTime";
 import { ThreadRowLeadingStatus } from "../ThreadStatusIndicators";
+import { boundScheduledThreadKeys } from "./ProjectScheduledPanel.logic";
 import {
   entityKey,
   groupProjectThreads,
   type ProjectThreadGroup,
 } from "./ProjectThreadsPanel.logic";
 import { RightPanelGroupSection } from "./RightPanelGroupSection";
+import { useProjectGroup, useProjectGroupScheduledTasks } from "./useProjectGroup";
 
 const GROUP_LABELS = {
   "needs-you": msg("Needs you"),
@@ -42,9 +33,6 @@ const GROUP_DISCLOSURES: Partial<
   resolved: { storageKey: "t3code:project-threads:resolved-expanded", defaultExpanded: false },
 };
 
-const NO_PROJECT_REFS: [] = [];
-
-/** @public Shared with the Scheduled tab's run lists. */
 export function ProjectThreadRow(props: {
   readonly thread: EnvironmentThreadShell;
   readonly panelRef: ScopedThreadRef;
@@ -110,30 +98,11 @@ export function ProjectThreadRow(props: {
 export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef }) {
   const { threadRef } = props;
   const messages = useMessages();
-  const panelThread = useThreadShell(threadRef);
-  const projectRef =
-    panelThread === null ? null : scopeProjectRef(threadRef.environmentId, panelThread.projectId);
-  const project = useProject(projectRef);
-  const projects = useProjects();
-  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
-  // The sidebar row is the project's logical group, so its threads span every member here.
-  const groupKey =
-    project === null ? null : deriveLogicalProjectKeyFromSettings(project, groupingSettings);
-  const members =
-    groupKey === null
-      ? []
-      : projects.filter(
-          (candidate) =>
-            deriveLogicalProjectKeyFromSettings(candidate, groupingSettings) === groupKey,
-        );
-  const threads = useThreadShellsForProjectRefs(
-    members.length === 0
-      ? NO_PROJECT_REFS
-      : members.map((member) => scopeProjectRef(member.environmentId, member.id)),
-  );
+  const { members, threads, projectKeys } = useProjectGroup(threadRef);
+  const scheduledTasks = useProjectGroupScheduledTasks(members);
   const groups = groupProjectThreads({
     threads,
-    projectKeys: new Set(members.map((member) => entityKey(member.environmentId, member.id))),
+    projectKeys,
     coordinatorThreadKeys: new Set(
       members.flatMap((member) =>
         member.coordinatorThreadId
@@ -141,6 +110,7 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
           : [],
       ),
     ),
+    boundScheduledThreadKeys: boundScheduledThreadKeys(scheduledTasks),
   });
   return (
     <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-2 py-2">

@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -36,6 +36,7 @@ const grouped = (threads: ProjectThreadShell[], coordinatorThreadId: string | nu
     coordinatorThreadKeys: new Set(
       coordinatorThreadId === null ? [] : [entityKey("env-1", coordinatorThreadId)],
     ),
+    boundScheduledThreadKeys: new Set([entityKey("env-1", "bound")]),
   }).map((entry) => [entry.group, entry.threads.map((t) => t.id)]);
 
 describe("groupProjectThreads", () => {
@@ -85,6 +86,19 @@ describe("groupProjectThreads", () => {
     ).toEqual([["idle", ["kept"]]]);
   });
 
+  it("leaves threads a scheduled task started or is bound to for the Scheduled tab", () => {
+    expect(
+      grouped([
+        thread("started", {
+          scheduledTaskId: ScheduledTaskId.make("scheduled-task:1"),
+          hasPendingApprovals: true,
+        }),
+        thread("bound"),
+        thread("kept", { scheduledTaskId: null }),
+      ]),
+    ).toEqual([["idle", ["kept"]]]);
+  });
+
   it("keeps every thread when the project has no coordinator, newest activity first", () => {
     expect(
       grouped(
@@ -122,6 +136,7 @@ describe("groupProjectThreads", () => {
         ],
         projectKeys: new Set([entityKey("env-1", projectId), entityKey("env-2", projectId)]),
         coordinatorThreadKeys: new Set([entityKey("env-2", "coord-there")]),
+        boundScheduledThreadKeys: new Set(),
       }).flatMap((entry) => entry.threads.map((t) => t.id)),
     ).toEqual(["here", "there"]);
   });

@@ -87,6 +87,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   MessagesSquareIcon,
+  CalendarClockIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1643,6 +1644,16 @@ function OpenCommandPaletteDialog(props: {
       icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "project-threads");
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:open-project-scheduled",
+      searchTerms: ["open scheduled", "scheduled tasks", "automations", "recurring", "cron"],
+      title: gt("Show project scheduled tasks"),
+      icon: <CalendarClockIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "project-scheduled");
       },
     });
   }
