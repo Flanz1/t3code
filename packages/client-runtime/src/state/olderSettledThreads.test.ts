@@ -206,6 +206,43 @@ it("counts older threads the client does not hold, once", () => {
   ).toBe(18);
 });
 
+it("leaves scheduled runs out of a listed count, where the project has a Scheduled tab", () => {
+  const run = { ...row("paged-run", { settledDay: 20 }), scheduledTaskId: "scheduled-task:audit" };
+  const local = [
+    { source: run as OrchestrationV2ThreadShell, environmentId },
+    { source: row("paged-own", { settledDay: 20 }), environmentId },
+  ];
+  // 10 older threads, 4 of them scheduled runs; one run and one own thread are loaded.
+  const withScheduled = (): OlderSettled => ({
+    ...older,
+    counts: new Map([[project, 10]]),
+    scheduledCounts: new Map([[project, 4]]),
+  });
+  const count = (olderSettled: () => OlderSettled, projectsWithoutScheduledTab?: Set<string>) =>
+    unloadedOlderSettledCount({
+      olderSettled,
+      scopes: [{ environmentId, projectIds: null }],
+      threads: local,
+      ...(projectsWithoutScheduledTab === undefined ? {} : { projectsWithoutScheduledTab }),
+    });
+
+  // Listed: 6 own threads, one of them loaded.
+  expect(count(withScheduled, new Set())).toBe(5);
+  // Project removal and other totals count every thread.
+  expect(count(withScheduled)).toBe(8);
+  // No Scheduled tab ("No project"): its runs stay listed.
+  expect(count(withScheduled, new Set([`${environmentId}:${project}`]))).toBe(8);
+  // A server that predates scheduledCount sends no scheduledTaskId either: the count is as before.
+  expect(
+    unloadedOlderSettledCount({
+      olderSettled: () => ({ ...older, counts: new Map([[project, 10]]) }),
+      scopes: [{ environmentId, projectIds: null }],
+      threads: [local[1]!],
+      projectsWithoutScheduledTab: new Set(),
+    }),
+  ).toBe(9);
+});
+
 describe("wantedOlderSettledPages", () => {
   const otherEnvironment = EnvironmentId.make("env-b");
   const full = (settledAt: string): OlderSettledPages => ({

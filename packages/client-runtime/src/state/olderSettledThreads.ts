@@ -32,6 +32,8 @@ export interface OlderSettled {
   readonly before: string;
   readonly beforeMs: number;
   readonly counts: ReadonlyMap<ProjectId, number>;
+  /** How many of `counts` a scheduled task started; missing from older servers. */
+  readonly scheduledCounts?: ReadonlyMap<ProjectId, number>;
 }
 
 /** The scope's projects in one environment, or null for all of them. */
@@ -55,7 +57,13 @@ const NO_PAGES: OlderSettledPages = { reads: [], frontier: null, status: "ready"
 
 type OlderSettledRow = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "projectId" | "lineage" | "delegatedFrom" | "settledOverride" | "settledAt"
+  | "id"
+  | "projectId"
+  | "lineage"
+  | "delegatedFrom"
+  | "settledOverride"
+  | "settledAt"
+  | "scheduledTaskId"
 >;
 
 export interface OlderSettledShelfEnvironment {
@@ -166,21 +174,31 @@ export function unloadedOlderSettledCount(input: {
     readonly environmentId: EnvironmentId;
     readonly source: OlderSettledRow;
   }>;
+  /**
+   * Given, counts only the rows thread lists show: scheduled runs leave them, except in these
+   * projects (`environmentId:projectId`), which have no Scheduled tab. Omit it to count every row.
+   */
+  readonly projectsWithoutScheduledTab?: ReadonlySet<string>;
 }): number {
   let unloaded = 0;
   for (const scope of input.scopes) {
     const older = input.olderSettled(scope.environmentId);
     if (older === null) continue;
-    if (scope.projectIds === null) {
-      for (const count of older.counts.values()) unloaded += count;
-    } else {
-      for (const projectId of scope.projectIds) unloaded += older.counts.get(projectId) ?? 0;
+    const listsScheduled = (projectId: ProjectId) =>
+      input.projectsWithoutScheduledTab === undefined ||
+      input.projectsWithoutScheduledTab.has(`${scope.environmentId}:${projectId}`);
+    const listedCount = (projectId: ProjectId) =>
+      (older.counts.get(projectId) ?? 0) -
+      (listsScheduled(projectId) ? 0 : (older.scheduledCounts?.get(projectId) ?? 0));
+    for (const projectId of scope.projectIds ?? older.counts.keys()) {
+      unloaded += listedCount(projectId);
     }
     for (const thread of input.threads) {
       if (
         thread.environmentId === scope.environmentId &&
         (scope.projectIds === null || scope.projectIds.includes(thread.source.projectId)) &&
-        isOlderSettledThreadShell(thread.source, older.beforeMs)
+        isOlderSettledThreadShell(thread.source, older.beforeMs) &&
+        (thread.source.scheduledTaskId == null || listsScheduled(thread.source.projectId))
       ) {
         unloaded -= 1;
       }
@@ -271,6 +289,14 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
   const countsOf = (source: {
     readonly counts: OrchestrationV2OlderSettledThreadsPage["counts"];
   }) => new Map(source.counts.map(({ projectId, count }) => [projectId, count] as const));
+  const scheduledCountsOf = (source: {
+    readonly counts: OrchestrationV2OlderSettledThreadsPage["counts"];
+  }) =>
+    new Map(
+      source.counts.flatMap(({ projectId, scheduledCount }) =>
+        scheduledCount === undefined ? [] : [[projectId, scheduledCount] as const],
+      ),
+    );
 
   const olderSettledAtom = Atom.family((environmentId: EnvironmentId) => {
     let generation = -1;
@@ -291,6 +317,7 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
           before: cut.before,
           beforeMs: DateTime.toEpochMillis(DateTime.makeUnsafe(cut.before)),
           counts: countsOf(cut),
+          scheduledCounts: scheduledCountsOf(cut),
         };
       }
       // Most shell updates move only the cursor; the key needs new rows or removals.
@@ -315,7 +342,11 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
       );
       if (read !== null && read !== lastReadPage) {
         lastReadPage = read;
-        lastRead = { ...fromSnapshot, counts: countsOf(read) };
+        lastRead = {
+          ...fromSnapshot,
+          counts: countsOf(read),
+          scheduledCounts: scheduledCountsOf(read),
+        };
       }
       return lastRead ?? fromSnapshot;
     }).pipe(Atom.withLabel(`environment-older-settled:${environmentId}`));

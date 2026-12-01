@@ -549,7 +549,8 @@ function useSidebarThreads(input: {
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettledThreads);
   // Every held row, listed or not, so the unloaded count leaves it out.
   const settledCount =
-    settledThreads.length + olderSettledShelf.unloadedCount(partition.searchableRows);
+    settledThreads.length +
+    olderSettledShelf.unloadedCount(partition.searchableRows, projectsWithoutScheduledTab);
   const visibleSettledThreads = (() => {
     const visible = listedSettledThreads.slice(0, settledVisibleCount);
     if (
