@@ -26,12 +26,16 @@ const GROUP_LABELS = {
   resolved: msg("Resolved"),
 } as const satisfies Record<ProjectThreadGroup, unknown>;
 
-/** Groups listed here are collapsible; the rest keep a static heading. */
-const GROUP_DISCLOSURES: Partial<
-  Record<ProjectThreadGroup, { readonly storageKey: string; readonly defaultExpanded: boolean }>
-> = {
+/** Resolved starts collapsed so live work stays in view. */
+const GROUP_DISCLOSURES = {
+  "needs-you": { storageKey: "t3code:project-threads:needs-you-expanded", defaultExpanded: true },
+  working: { storageKey: "t3code:project-threads:working-expanded", defaultExpanded: true },
+  idle: { storageKey: "t3code:project-threads:idle-expanded", defaultExpanded: true },
   resolved: { storageKey: "t3code:project-threads:resolved-expanded", defaultExpanded: false },
-};
+} as const satisfies Record<
+  ProjectThreadGroup,
+  { readonly storageKey: string; readonly defaultExpanded: boolean }
+>;
 
 export function ProjectThreadRow(props: {
   readonly thread: EnvironmentThreadShell;
@@ -119,35 +123,23 @@ export function ProjectThreadsPanel(props: { readonly threadRef: ScopedThreadRef
           <T>No other threads in this project yet.</T>
         </p>
       ) : (
-        groups.map(({ group, threads: groupThreads }) => {
-          const label = messages(GROUP_LABELS[group]);
-          const disclosure = GROUP_DISCLOSURES[group];
-          const rows = groupThreads.map((thread) => (
-            <ProjectThreadRow
-              key={`${thread.environmentId}:${thread.id}`}
-              thread={thread}
-              panelRef={threadRef}
-              resolved={group === "resolved"}
-            />
-          ));
-          return disclosure ? (
-            <RightPanelGroupSection
-              key={group}
-              label={label}
-              count={groupThreads.length}
-              {...disclosure}
-            >
-              {rows}
-            </RightPanelGroupSection>
-          ) : (
-            <section key={group} className="mb-3" aria-label={label}>
-              <h3 className="px-2 pb-1 text-3xs font-medium tracking-wide text-muted-foreground uppercase">
-                {label}
-              </h3>
-              <ul className="flex flex-col">{rows}</ul>
-            </section>
-          );
-        })
+        groups.map(({ group, threads: groupThreads }) => (
+          <RightPanelGroupSection
+            key={group}
+            label={messages(GROUP_LABELS[group])}
+            count={groupThreads.length}
+            {...GROUP_DISCLOSURES[group]}
+          >
+            {groupThreads.map((thread) => (
+              <ProjectThreadRow
+                key={`${thread.environmentId}:${thread.id}`}
+                thread={thread}
+                panelRef={threadRef}
+                resolved={group === "resolved"}
+              />
+            ))}
+          </RightPanelGroupSection>
+        ))
       )}
     </div>
   );
