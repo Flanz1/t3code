@@ -1,5 +1,8 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
-import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  t3OrchestrationRoleInstructions,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
@@ -8,8 +11,8 @@ export const T3_MCP_URL_ENV = "T3_MCP_URL";
 export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
-export const T3_PI_ORCHESTRATION_ROLE_INSTRUCTIONS_ENV = "T3_PI_ORCHESTRATION_ROLE_INSTRUCTIONS";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
+export const PI_T3_ROLE_COMMAND = "t3-role";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
@@ -25,10 +28,14 @@ const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
-const ROLE_INSTRUCTIONS_ENV = ${JSON.stringify(T3_PI_ORCHESTRATION_ROLE_INSTRUCTIONS_ENV)};
 const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+const ROLE_COMMAND = ${JSON.stringify(PI_T3_ROLE_COMMAND)};
+const ROLE_INSTRUCTIONS: Record<string, string> = ${JSON.stringify({
+  coordinator: t3OrchestrationRoleInstructions("coordinator"),
+  worker: t3OrchestrationRoleInstructions("worker"),
+})};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const FILE_CHANGE_TOOLS = new Set(${JSON.stringify(PI_FILE_CHANGE_TOOLS)});
@@ -308,6 +315,17 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     description: "Set the service tier T3 Code sends with provider requests",
     handler: async (args) => {
       serviceTier = args.trim() || undefined;
+    },
+  });
+
+  // The project's coordinator can change after Pi starts, so T3 names this thread's role before each
+  // turn; "none" clears it.
+  let roleInstructions: string | undefined;
+  pi.registerCommand(ROLE_COMMAND, {
+    description: "Set the T3 Code role instructions for this thread",
+    handler: async (args) => {
+      const role = args.trim();
+      roleInstructions = Object.hasOwn(ROLE_INSTRUCTIONS, role) ? ROLE_INSTRUCTIONS[role] : undefined;
     },
   });
 
@@ -591,12 +609,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const roleInstructions = process.env[ROLE_INSTRUCTIONS_ENV];
-    const instructions = [
-      ORCHESTRATION_INSTRUCTIONS,
-      roleInstructions,
-      PULL_REQUEST_LINKING_INSTRUCTIONS,
-    ].filter(Boolean).join("\\n\\n");
+    const instructions = [ORCHESTRATION_INSTRUCTIONS, roleInstructions, PULL_REQUEST_LINKING_INSTRUCTIONS]
+      .filter(Boolean)
+      .join("\\n\\n");
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

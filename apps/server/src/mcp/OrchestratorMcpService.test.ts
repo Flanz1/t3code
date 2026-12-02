@@ -2746,42 +2746,52 @@ describe("OrchestratorMcpService provider resolution", () => {
     }),
   );
 
-  it.effect("refuses delegate_task from the project's coordinator thread", () =>
-    Effect.gen(function* () {
-      const commands: Array<unknown> = [];
-      const dependencies = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          hasReceipt: () => Effect.succeed(false),
-          getThreadRecords: () => Effect.succeed(parentProjection([])),
-          dispatch: (command) =>
-            Effect.sync(() => {
-              commands.push(command);
-              return { sequence: 1, storedEvents: [] } as never;
-            }),
-        }),
-        ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        adapterRegistryLayer([]),
-        Layer.mock(ProjectService.ProjectService)({
-          getById: () =>
-            Effect.succeedSome({ id: projectId, coordinatorThreadId: parentThreadId } as never),
-        }),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-      );
-      yield* Effect.gen(function* () {
-        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        const error = yield* service
-          .delegateTask(scope, { task: "Review the change.", mode: "async" })
-          .pipe(Effect.flip);
-        assert.equal(error.code, "invalid_request");
-        assert.include(error.message, "t3_thread_launch");
-        assert.deepEqual(commands, []);
-      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
-    }),
+  it.effect.each(["local", "remote"] as const)(
+    "refuses a %s delegate_task from the project's coordinator thread",
+    (placement) =>
+      Effect.gen(function* () {
+        const commands: Array<unknown> = [];
+        const dependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            hasReceipt: () => Effect.succeed(false),
+            getThreadRecords: () => Effect.succeed(parentProjection([])),
+            getThreadShell: () =>
+              Effect.succeed({ id: parentThreadId, projectId, deletedAt: null } as never),
+            dispatch: (command) =>
+              Effect.sync(() => {
+                commands.push(command);
+                return { sequence: 1, storedEvents: [] } as never;
+              }),
+          }),
+          ServerSettings.layerTest(),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+          adapterRegistryLayer([]),
+          Layer.mock(ProjectService.ProjectService)({
+            getById: () =>
+              Effect.succeedSome({ id: projectId, coordinatorThreadId: parentThreadId } as never),
+          }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const error = yield* service
+            .delegateTask(scope, {
+              task: "Review the change.",
+              mode: "async",
+              ...(placement === "remote"
+                ? { target: { environmentId: EnvironmentId.make("environment:mcp-box") } }
+                : {}),
+            })
+            .pipe(Effect.flip);
+          assert.equal(error.code, "invalid_request");
+          assert.include(error.message, "t3_thread_launch");
+          assert.deepEqual(commands, []);
+        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
+      }),
   );
 
   it.effect("gives a worktree child in a project whose folder holds several repositories", () =>

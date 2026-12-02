@@ -153,6 +153,22 @@ const orchestrationInstructions = (hasDeviceTools: boolean, role?: T3Orchestrati
   );
 };
 
+// Earlier role text stays in a prompt-prepending provider's history, so a change says what it replaces.
+function roleChangeInstructions(
+  role: T3OrchestrationRole | undefined,
+  delivered: T3OrchestrationRole | undefined,
+) {
+  const instructions = t3OrchestrationRoleInstructions(role);
+  if (instructions === undefined) {
+    return "The T3 Code Coordinator or Worker section sent earlier no longer applies to this thread.";
+  }
+  return delivered === undefined
+    ? instructions
+    : `${instructions}
+
+This replaces the T3 Code role section sent earlier.`;
+}
+
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
   return `<t3_code_orchestration_instructions>${instructions.trim()}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
 }
@@ -178,7 +194,7 @@ export function t3OrchestrationPrompt(input: {
         ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
     input.orchestrationDelivered && input.orchestrationRole !== input.deliveredOrchestrationRole
-      ? t3OrchestrationRoleInstructions(input.orchestrationRole)
+      ? roleChangeInstructions(input.orchestrationRole, input.deliveredOrchestrationRole)
       : undefined,
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));

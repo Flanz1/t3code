@@ -3910,6 +3910,67 @@ describe("OpenCodeAdapterV2", () => {
     }).pipe(Effect.provide(Layer.merge(IdAllocator.layer, McpProviderSessions.layer))),
   );
 
+  it.effect(
+    "sends the project's current role instructions with each prompt of a long-lived session",
+    () =>
+      Effect.gen(function* () {
+        const suffix = "orchestration-role";
+        const threadId = ThreadId.make(`thread-opencode-${suffix}`);
+        let role: "coordinator" | "worker" | undefined = undefined;
+        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          environmentId: EnvironmentId.make("environment-opencode-test"),
+          threadId,
+          providerSessionId: `mcp-${threadId}`,
+          providerInstanceId: ProviderInstanceId.make(`opencode-${suffix}`),
+          endpoint: "http://t3.invalid/mcp",
+          authorizationHeader: "Bearer test",
+          browserToolsAvailable: false,
+          orchestrationRole: Effect.sync(() => role),
+        });
+        const systems: Array<string> = [];
+        const nativeEvents = asyncEventStream();
+        const harness = yield* makeOpenCodeRuntimeHarness(
+          suffix,
+          "root",
+          {
+            event: { subscribe: async () => ({ stream: nativeEvents.stream }) },
+            session: {
+              create: async () => ({ data: { id: "root", time: { created: 1, updated: 1 } } }),
+              get: async () => ({ data: { id: "root", time: { created: 1, updated: 1 } } }),
+              messages: async () => ({ data: [] }),
+              promptAsync: async (input: { system?: string }) => {
+                systems.push(input.system ?? "");
+                return { data: true };
+              },
+              abort: async () => ({ data: true }),
+              children: async () => ({ data: [] }),
+            },
+            mcp: { add: async () => ({ data: { "t3-code": { status: "connected" } } }) },
+          },
+          {},
+          { exitCode: Effect.never },
+        );
+        yield* harness.startTurn();
+        const turn = yield* harness.awaitLatestTurn();
+        role = "coordinator";
+        yield* harness.runtime.steerTurn({
+          threadId: harness.threadId,
+          runId: harness.runId,
+          providerThread: harness.providerThread,
+          providerTurnId: turn.id,
+          message: {
+            messageId: MessageId.make("message-opencode-role-steer"),
+            text: "also cover the README",
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+          },
+        });
+        assert.notInclude(systems[0] ?? "", "## T3 Code Coordinator");
+        assert.include(systems[1] ?? "", "## T3 Code Coordinator");
+      }).pipe(Effect.provide(Layer.merge(IdAllocator.layer, McpProviderSessions.layer))),
+  );
+
   it.effect("keeps a newly admitted prompt alive across stale idle and delayed busy evidence", () =>
     Effect.gen(function* () {
       const nativeEvents = asyncEventStream();
