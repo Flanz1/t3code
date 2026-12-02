@@ -15253,6 +15253,15 @@ it.effect("with every tier limited a coordinator waits for the earliest reset", 
       const armed = (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery!;
       assert.isTrue(armed.autoResume);
       assert.isTrue(armed.coordinatorTierRecovery);
+      const shell = (yield* orchestrator.getShellSnapshot()).threads.find(
+        (thread) => thread.id === threadId,
+      )!;
+      assert.equal(shell.usageLimitResetAt, armed.resetAt);
+      assert.equal(
+        ProjectionStore.threadShellFromProjection(yield* orchestrator.getThreadProjection(threadId))
+          .usageLimitResetAt,
+        armed.resetAt,
+      );
       yield* TestClock.adjust("25 minutes");
       yield* sweep;
       assert.lengthOf(yield* runs, 3);
@@ -15346,5 +15355,27 @@ it.effect("a queued message waits behind the resumed coordinator run", () =>
       assert.equal(resumed?.modelSelection.model, "tier-2");
       assert.equal((yield* runs)[1]?.status, "queued");
     }),
+  ),
+);
+
+it.effect("a cancelled coordinator tier recovery stays cancelled", () =>
+  coordinatorTierTest(
+    { tiers: coordinatorTiers.slice(0, 1) },
+    ({ threadId, sweep, runs, finish }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* finish("limited", 60);
+        yield* sweep;
+        const armed = (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery!;
+        yield* orchestrator.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make("coordinator-tiers:cancel"),
+          threadId,
+          limitRecovery: { runId: armed.runId, resetAt: armed.resetAt, autoResume: false },
+        });
+        yield* TestClock.adjust("61 minutes");
+        yield* sweep;
+        assert.lengthOf(yield* runs, 1);
+      }),
   ),
 );

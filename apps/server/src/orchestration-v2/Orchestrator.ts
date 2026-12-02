@@ -5144,15 +5144,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         existing?.coordinatorTierRecovery && existing.runId === run?.id ? existing : undefined;
       const tier = yield* coordinatorTier(thread, now);
       coordinatorTierRecovery =
-        tier !== undefined &&
         run != null &&
+        // An armed time stays editable after its tiers are removed, so it can be cancelled.
         (armed?.resetAt === command.limitRecovery.resetAt ||
-          coordinatorRecoveryTime(
-            tier,
-            DateTime.toEpochMillis(run.completedAt ?? run.requestedAt),
-            DateTime.toEpochMillis(now),
-            armed?.resetAt,
-          ) === command.limitRecovery.resetAt);
+          (tier !== undefined &&
+            coordinatorRecoveryTime(
+              tier,
+              DateTime.toEpochMillis(run.completedAt ?? run.requestedAt),
+              DateTime.toEpochMillis(now),
+              armed?.resetAt,
+            ) === command.limitRecovery.resetAt));
       if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -7616,17 +7617,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? yield* coordinatorTier(projection.thread, tierNow)
         : undefined;
     // A person's or agent's message still runs, on the tier that resets first, so it is never lost.
-    if (
-      tier &&
-      command.usageLimitContinuationOfRunId !== undefined &&
-      tier.availableAt > DateTime.toEpochMillis(tierNow)
-    ) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Coordinator tiers are usage limited until ${DateTime.formatIso(DateTime.makeUnsafe(tier.availableAt))}.`,
-      });
-    }
     if (tier) {
       command = {
         ...command,
@@ -7682,7 +7672,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !recovery?.autoResume ||
         recovery.requestId !== command.usageLimitRecoveryRequestId ||
         recovery.runId !== run.id ||
-        (recovery.coordinatorTierRecovery ? !tier : recovery.resetAt !== failure.resetAt) ||
+        (recovery.coordinatorTierRecovery
+          ? !tier || tier.availableAt > DateTime.toEpochMillis(now)
+          : recovery.resetAt !== failure.resetAt) ||
         (recovery.coordinatorTierRecovery &&
           (yield* stopReachedRun(command, command.threadId, run.id))) ||
         Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||

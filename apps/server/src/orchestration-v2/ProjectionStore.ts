@@ -1989,6 +1989,10 @@ export function threadShellFromProjection(
     runs,
     pullRequests: projection.thread.pullRequests,
   });
+  const errorSummary = threadErrorSummary(
+    latestRootProviderFailure(latestRun, projection.turnItems),
+    providerSession?.lastError ?? null,
+  );
   return {
     createdBy: projection.thread.createdBy,
     creationSource: projection.thread.creationSource,
@@ -2048,9 +2052,11 @@ export function threadShellFromProjection(
     activityRunStartedAt:
       activityRun === null ? null : orchestrationV2RunWorkStartedAt(activityRun),
     status: latestRun?.status ?? "idle",
-    ...threadErrorSummary(
-      latestRootProviderFailure(latestRun, projection.turnItems),
-      providerSession?.lastError ?? null,
+    ...errorSummary,
+    usageLimitResetAt: shownLimitReset(
+      projection.thread,
+      latestRun?.id ?? null,
+      errorSummary.usageLimitResetAt,
     ),
     pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(projection.thread.guestShare),
@@ -2313,6 +2319,18 @@ function visibleItemCountForShell(input: {
   );
 }
 
+/** Clients match recovery against this, and a tier recovery can wait on another provider. */
+function shownLimitReset(
+  thread: OrchestrationV2AppThread,
+  latestRunId: RunId | null,
+  resetAt: OrchestrationV2ThreadShell["usageLimitResetAt"],
+) {
+  const recovery = thread.limitRecovery;
+  return recovery?.coordinatorTierRecovery && recovery.runId === latestRunId
+    ? recovery.resetAt
+    : resetAt;
+}
+
 function shellFromState(input: {
   readonly state: ShellThreadState;
   readonly visibleItemCount: number;
@@ -2370,7 +2388,11 @@ function shellFromState(input: {
     lastError: input.state.lastError,
     lastErrorClass: input.state.lastErrorClass,
     lastErrorCode: input.state.lastErrorCode,
-    usageLimitResetAt: input.state.usageLimitResetAt,
+    usageLimitResetAt: shownLimitReset(
+      input.state.thread,
+      input.state.latestRunId,
+      input.state.usageLimitResetAt,
+    ),
     pendingRuntimeRequest: input.state.pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(input.state.thread.guestShare),
     latestVisibleMessage: null,
@@ -5107,7 +5129,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ELSE failed_ms + ${UNKNOWN_LIMIT_WINDOW_MS} END) AS reset_ms
         FROM (
           SELECT r.provider_instance_id AS instance,
-            ROUND((julianday(r.completed_at) - 2440587.5) * 86400000) AS failed_ms,
+            ROUND((julianday(COALESCE(r.completed_at, item.updated_at)) - 2440587.5) * 86400000) AS failed_ms,
             ROUND((julianday(json_extract(item.payload_json, '$.failure.resetAt')) - 2440587.5) * 86400000) AS reported_ms
           FROM orchestration_v2_projection_turn_items item
           CROSS JOIN orchestration_v2_projection_runs r ON r.run_id = item.run_id

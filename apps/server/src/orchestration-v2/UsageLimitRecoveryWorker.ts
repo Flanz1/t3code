@@ -60,7 +60,10 @@ export function limitRecoveryCommand(
     if (!autoResume && (!snooze || resetMs <= nowMs)) return null;
     return {
       type: "thread.metadata.update",
-      commandId: CommandId.make(`limit-arm:${identity}`),
+      commandId: CommandId.make(
+        // Tier edits can return to an earlier time, which must not repeat its command id.
+        tier ? `limit-arm:${identity}:${recovery?.requestId ?? "first"}` : `limit-arm:${identity}`,
+      ),
       threadId: thread.id,
       limitRecovery: {
         runId: thread.latestRunId,
@@ -147,7 +150,6 @@ const makeSweep = Effect.gen(function* () {
               nowMs,
             )
           : undefined;
-      if (thread.coordinatorProjectId !== undefined && !tier) continue;
       const command = limitRecoveryCommand(
         thread,
         tier !== undefined || preferences.autoResumeLimitedThreads,
