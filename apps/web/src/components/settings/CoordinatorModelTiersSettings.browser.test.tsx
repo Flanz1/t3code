@@ -252,6 +252,42 @@ describe("CoordinatorModelTiersRow", () => {
     await expect.element(page.getByText(/have different tiers/)).toBeVisible();
   });
 
+  it("keeps the saved list and says why when a clear is rejected", async () => {
+    reset();
+    state.tiers = [tier(codex, "codex-one")];
+    await using _screen = await content();
+    state.updateSettings.mockImplementation((_patch, options) => {
+      options?.onFailed?.([{ label: "Desk", message: "Not allowed." }]);
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Remove tier 1" }));
+
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Not allowed.");
+    await expect.element(page.getByRole("button", { name: "Model for tier 1" })).toBeVisible();
+    expect(page.getByText(/Failover is off/).elements()).toHaveLength(0);
+  });
+
+  it("lists every environment that rejected a save even when their lists still match", async () => {
+    reset();
+    state.targets = 2;
+    state.tiers = [tier(codex, "codex-one")];
+    await using _screen = await content();
+    state.updateSettings.mockImplementation((_patch, options) => {
+      options?.onFailed?.([
+        { label: "Desk", message: "coordinatorModelTiers[1]: Not registered." },
+        { label: "Laptop", message: "coordinatorModelTiers[1]: Disabled." },
+      ]);
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent(
+        "Could not save on Desk: Not registered. Could not save on Laptop: Disabled.",
+      );
+  });
+
   it("asks for one environment when they disagree", async () => {
     reset();
     state.mixed = true;

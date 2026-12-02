@@ -87,7 +87,9 @@ export function CoordinatorModelTiersRow() {
       ? providersByEnvironment.get(environment.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS;
   const entries = providerInstanceEntriesFor(providers, settings, null);
-  const tiers = failed?.tiers ?? settings.coordinatorModelTiers;
+  // A rejected clear would read as failover being off while the saved list still applies.
+  const tiers =
+    failed !== null && failed.tiers.length > 0 ? failed.tiers : settings.coordinatorModelTiers;
   const keys = tierKeys(tiers);
   const newTier = defaultTier(entries);
 
@@ -181,7 +183,7 @@ export function CoordinatorModelTiersRow() {
       }
     >
       <div className="flex flex-col gap-1.5 pt-3 pb-2">
-        {failed !== null && (failed.row === null || mixed) ? (
+        {failed !== null && (failed.row === null || mixed || targets.length > 1) ? (
           <p role="alert" className="text-xs whitespace-pre-line text-destructive-foreground">
             {failed.messages.join("\n")}
           </p>
