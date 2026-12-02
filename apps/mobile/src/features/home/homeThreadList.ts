@@ -1,4 +1,8 @@
 import {
+  isLeftToScheduledTab,
+  type ScheduledListing,
+} from "@t3tools/client-runtime/state/thread-inbox";
+import {
   buildProjectGroups,
   pickableProjectGroups,
   resolveScratchProjectScopeKey,
@@ -122,6 +126,7 @@ export function sortHomeProjectScopes(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly projectSortOrder: HomeProjectSortOrder;
+  readonly scheduledListing: ScheduledListing;
 }): ReadonlyArray<HomeProjectScope> {
   const scopeKeyByProjectRef = new Map(
     input.scopes.flatMap((scope) =>
@@ -141,7 +146,9 @@ export function sortHomeProjectScopes(input: {
   };
 
   for (const thread of input.threads) {
-    if (thread.archivedAt !== null) continue;
+    if (thread.archivedAt !== null || isLeftToScheduledTab(thread, input.scheduledListing)) {
+      continue;
+    }
     recordActivity(
       scopeKeyByProjectRef.get(scopedProjectKey(thread.environmentId, thread.projectId)),
       getThreadSortTimestamp(thread, input.projectSortOrder),

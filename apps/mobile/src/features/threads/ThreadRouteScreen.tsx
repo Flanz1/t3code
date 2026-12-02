@@ -71,7 +71,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "../../state/session";
+import { useThreadListActions } from "../home/useThreadListActions";
 import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -382,6 +387,11 @@ function ThreadRouteContent(
     selectedThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
+  const canTriageThread = !useEnvironmentScopeDenied(
+    selectedThread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  const { settleThread } = useThreadListActions();
   const canReadTerminal = useEnvironmentScope(
     selectedThread?.environmentId ?? null,
     AuthTerminalReadScope,
@@ -1029,6 +1039,14 @@ function ThreadRouteContent(
   }
 
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  // A pending or failed local creation has no server thread to settle yet.
+  const headerCanSettle =
+    canTriageThread &&
+    serverConfig !== null &&
+    creationState === null &&
+    selectedThread.deletedAt == null &&
+    selectedThreadDetailState.status !== "deleted" &&
+    selectedThread.settledOverride !== "settled";
   return (
     <>
       {inspectorHeader}
@@ -1059,6 +1077,7 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              {...(headerCanSettle ? { onSettle: () => void settleThread(selectedThread) } : {})}
             />
           )
         }

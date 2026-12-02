@@ -163,6 +163,7 @@ Read the matching doc before changing code in that area; code review enforces th
 Canonical orchestration and shared agent rules for this `t3code` fork (Claude, Codex, and Gemini/Antigravity). Specialist role specs live in `.claude/agents/`.
 
 ## Delegation & Topology
+
 - Launch each substantial task as a **new top-level thread** via `t3_thread_launch` in an isolated git worktree (`feat/<task>` or `fix/<task>`). Never bury real feature work in a `delegate_task` child.
 - **Zero children in coordinator lineage:** The coordinator must **not** spawn subagents (`Agent` / `spawn_agent`) or `delegate_task` children in its own lineage—not even for code reviews. Only top-level worker threads have the power to spawn subagents and launch code reviews under their own lineage.
 - **Never** pass `delegatedFrom` on same-machine `t3_thread_launch` calls (it sets `isDelegatedAppThread`, triggering premature auto-settlement and breaking sidebar/prompt behavior).
@@ -181,27 +182,32 @@ Canonical orchestration and shared agent rules for this `t3code` fork (Claude, C
 - Cross-layer feature order: `contracts` → `server` → `web` / `desktop` / `mobile`. Do not start a dependent layer until the prior contract/branch is ready.
 
 ## Model & Effort Roster
-Never silently fall back to an unrequested model; report unavailability instead (except the Claude provider coin-flip/quota failover below).
+
+Never silently invent an unlisted model—only step down the explicit **Quota Fallback Chain** below when a provider returns a usage/quota limit error.
 
 - **Always pass `modelSelection` explicitly on every `t3_thread_launch` call.** Never omit it—omitting `modelSelection` is rejected for in-thread launches so the coordinator always selects the intended role tier below.
 
-| Role | Provider / Model | Options | Use for |
-| --- | --- | --- | --- |
-| **Coordinator** | (`claudeAgent` or `antigravity`) / `claude-opus-5-5` *(alt: `codex` / `gpt-6.2-astra`)* | `effort: "medium"` / `thought_level: "medium"` *(alt: `reasoningEffort: "medium"`)* | Planning, decomposition, thread dispatch, review triage, escalation, final synthesis |
-| **Contracts & Security (`contracts`)** | `codex` / `gpt-6.2-astra` *(alt: `claude-opus-5-5`)* | `reasoningEffort: "high"` *(alt: `effort: "medium"` / `thought_level: "medium"`)* | `packages/contracts/`, `shared/`, `client-runtime/`, auth/secrets/security, event-sourcing & lifecycle invariants |
-| **Server & Desktop (`server`, `desktop`)** | `codex` / `gpt-6.2-sol` | `reasoningEffort: "medium"` | `apps/server/`, `packages/provider-*`, `apps/desktop/` Electron IPC & `native/` |
-| **Web, Mobile & UI/UX (`web`, `mobile`, `ui-ux`)** | (`claudeAgent` or `antigravity`) / `claude-sonnet-5-5` | `effort: "high"` / `thought_level: "high"` | `apps/web/`, `apps/mobile/`, styling, tokens, layout, a11y, i18n, browser tests |
-| **DevOps (`devops`)** | `codex` / `gpt-6.1-sol` | `reasoningEffort: "medium"` | `.github/`, `infra/`, `packaging/`, `scripts/`, dependencies/lockfiles, CI, releases |
-| **Worker (Escalated)** | `codex` / `gpt-6.2-astra` or (`claudeAgent` / `antigravity`) `claude-opus-5-5` | `reasoningEffort: "high"` / `effort: "medium"` (`"high"` only if needed) | Cross-cutting refactors, stuck threads (2× failures), high-risk invariants |
-| **Code Review (`reviewer`)** | `antigravity` / `gemini-4-neon` | `{"thought_level": "medium"}` | Independent read-only review of worker commits, launched by the owning worker thread via fresh `delegate_task` (`role: "review"`) |
-| **Subagents** | `antigravity` / `gemini-3.8-flash` or `claudeAgent` / `claude-haiku-5-5` | `thought_level: "medium"` / `effort: "medium"` | Fast scoped lookups, codebase searches, smoke tests (use `haiku-5-5` for native Claude `Agent` subagents) |
+| Role                                       | 1st Choice (Primary)                                         | 2nd Choice (Quota Fallback)                                    | 3rd Choice (Final Fallback)                                  |
+| ------------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Contracts & Security (`contracts`)**     | `codex` / `gpt-6.2-astra` (`high`)                           | (`claudeAgent` / `antigravity`) `claude-opus-5-5` (`medium`)   | `antigravity` / `gemini-4-carbon` (`high`)                   |
+| **Server & Desktop (`server`, `desktop`)** | `codex` / `gpt-6.2-sol` (`medium`)                           | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`)   | `antigravity` / `gemini-4-hydrogen` (`high`)                 |
+| **Web & Mobile (`web`, `mobile`)**         | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) | `codex` / `gpt-6.2-sol` (`medium`)                             | `antigravity` / `gemini-4-hydrogen` (`high`)                 |
+| **UI/UX (`ui-ux`)**                        | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) | `antigravity` / `gemini-4-hydrogen` (`high`)                   | `codex` / `gpt-6.2-sol` (`medium`)                           |
+| **DevOps (`devops`)**                      | `codex` / `gpt-6.1-sol` (`medium`)                           | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`) | `antigravity` / `gemini-4-hydrogen` (`medium`)               |
+| **Worker (Escalated)**                     | `codex` / `gpt-6.2-astra` (`high`)                           | (`claudeAgent` / `antigravity`) `claude-opus-5-5` (`medium`)   | `antigravity` / `gemini-4-carbon` (`high`)                   |
+| **Code Review (`reviewer`)**               | `antigravity` / `gemini-4-neon` (`medium`)                   | `codex` / `gpt-6.2-astra` (`medium`)                           | (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`high`) |
+| **Subagents**                              | `antigravity` / `gemini-3.8-flash` (`medium`)                | `claudeAgent` / `claude-haiku-5-5` (`medium`)                  | `codex` / `gpt-6.1-sol` (`low`)                              |
 
-### Claude Provider Coin-Flip & Quota Failover (Coordinator)
-- Whenever dispatching a Claude model (`claude-sonnet-5-5` at `high`, or `claude-opus-5-5` at `medium`), **flip a 50/50 coin** between the Claude subscription (`claudeAgent`, `{"effort": "..."}`) and Antigravity-bundled Claude (`antigravity`, `{"thought_level": "..."}`).
-- If the chosen provider returns a usage/quota limit error, **immediately flip to the other Claude provider** and retry.
-- If **both** `claudeAgent` and `antigravity` Claude quotas are exhausted, **wait for the usage limit to come back** (report the quota wait to the user; do not silently downgrade or swap to an unrequested model).
+_(Option key by provider: `claudeAgent` → `effort`, `antigravity` → `thought_level`, `codex` → `reasoningEffort`.)_
+
+### Provider Coin-Flip & Cross-Provider Quota Failover
+
+- **Claude 50/50 coin-flip:** Whenever dispatching a Claude tier (`claude-sonnet-5-5` or `claude-opus-5-5`), flip a 50/50 coin between `claudeAgent` (`{"effort": "..."}`) and `antigravity` (`{"thought_level": "..."}`). If one returns no usage left, immediately flip to the other Claude provider first.
+- **Cross-provider ladder:** If a role's 1st choice provider(s) are out of usage, move to its **2nd Choice** on another provider, and if that is also out of usage, move to its **3rd Choice**.
+- **All providers exhausted:** Only pause and wait for usage limits to reset (and report the wait to the user) once **all** providers in the role's chain (`claudeAgent`, `antigravity`, and `codex`) are out of usage.
 
 ## Escalations (Review, Blockers & CI)
+
 - **Escalate a thread to Opus 5.5 or Astra 6.2** when:
   - Changes span shared contracts, event-sourced projections, server handlers, and multiple clients.
   - High-risk invariants apply (settlement/lifecycle state machines, concurrency, auth/secrets, migrations).
@@ -218,6 +224,7 @@ Never silently fall back to an unrequested model; report unavailability instead 
   - Build, env, flaky test, or workflow config → `devops`
 
 ## Reporting & Thread Lifecycle
+
 - Read threads with `t3_thread_read` before reporting status; always cite threads by their `link` verbatim.
 - Surface branch stacking (independent `origin/main` vs. stacked feature branch) and note if the user's running app is built from a different branch.
 - **Proactively resolve finished threads:** When you deem a worker thread's work finished (verified, reviewed, and no open blockers), proactively resolve/settle it via `t3_thread_organize` without waiting to be asked (**Settle / Resolve** = done for now, searchable, reopens on new message; **Snooze** = defer; **Archive** = hidden, refuses messages).
@@ -229,26 +236,31 @@ Never silently fall back to an unrequested model; report unavailability instead 
 # Shared agent instructions (all agents)
 
 ## Working, Git & Security
-- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit to `main`, switch branches, force-push, or delete others' branches.
-- **Commit locally only.** Do **not** push or open a PR unless the coordinator or user explicitly asks.
-- Continue until done or blocked. Request escalation to Opus 5.5 or Astra 6.2 if your model isn't enough; never lower quality or ship fragile workarounds.
+
+- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
+- **PR workflow (fork only):** Once local checks and code review pass, **push your worktree branch to `origin` and open a PR automatically** targeting **`Flanz1/t3code`** (`gh pr create --repo Flanz1/t3code --base <main-or-base-branch>`). **NEVER** open a PR against upstream (`pingdotgg/t3code`), and do **not** merge the PR until the user explicitly confirms.
+- Continue until done or blocked. Request escalation to Astra 6.2 or Opus 5.5 if your model isn't enough; never lower quality or ship fragile workarounds.
 - No session trailers or internal session links in commits, PRs, or release notes.
 - Never log, commit, or print auth tokens, cookies, API keys, pairing tokens, SSH keys, or signing secrets.
 - On conflict with another thread's work: don't overwrite—report affected files, cause, and proposed resolution to the coordinator.
 
 ## Subagents
+
 - Worker threads may spawn subagents for parallel research, targeted checks, or isolated subtasks; they appear under the worker's Lineage.
 - Same provider, default settings → native subagent tool (Claude `Agent` with `run_in_background: false`; Codex `spawn_agent`). Cross-provider or custom options → `delegate_task`.
 - Subagents do the work directly—never spawn nested subagents unless explicitly instructed, and never create worktrees or push commits.
 
 ## Verification & Code Review
+
 - Run relevant typechecks, linters, and unit/integration tests before committing.
 - UI changes: verify in the running app, capture screenshots when requested, include translated/i18n copy and accessibility attributes (`aria-expanded`, focus), and report clearly if mobile/desktop is N/A.
 - **Worker-launched code review:** Before handing back non-trivial commits (skip only for trivial docs/copy/config tweaks), the **worker thread itself** calls `orchestrator_capabilities` (once per thread) and launches a fresh read-only **Gemini 4 Neon (Medium)** `delegate_task` (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: {"thought_level": "medium"}`, `role: "review"`) under its own lineage. Fix substantive findings and re-review via a **new** `delegate_task` (never `t3_thread_send`), then include the review verdict in the final handoff.
 
 ## CI & Self-Fix
+
 - **CI/test failure:** You get **1 self-fix attempt** when clearly in your own code/tests. If outside your scope, flaky/infra, or failing again, stop and report the failing check, error, and diagnosis to the coordinator.
 
 ## Reporting
+
 - Report **only** when finished, blocked, or needing approval.
-- Final handoff format: **Branch / Base / SHA** | **Changed** | **Verified** (checks, tests, screenshots) | **Unresolved / Follow-ups**
+- Final handoff format: **Branch / Base / SHA** | **Changed** | **Verified** (checks, tests, screenshots) | **Unresolved / Follow-ups** | **PR**

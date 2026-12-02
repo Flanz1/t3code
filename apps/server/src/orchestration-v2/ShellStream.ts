@@ -179,8 +179,12 @@ function buildActiveShellSnapshot(input: {
 
 type ShellTrimRow = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt"
-> & { readonly hasRemoteTasks?: boolean };
+  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt" | "scheduledTaskId"
+> & {
+  readonly hasRemoteTasks?: boolean;
+  /** The store's index says this instead of carrying `scheduledTaskId`. */
+  readonly scheduled?: boolean;
+};
 
 /**
  * What a subscriber's trims read across every active row. Computed from full shells or from the
@@ -219,11 +223,14 @@ function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
   settledTimes.sort((left, right) => right - left);
   // With fewer than 25, the oldest one is the cut, so nothing is older.
   const olderSettledBeforeMs = settledTimes[NEWEST_SETTLED_KEPT - 1] ?? settledTimes.at(-1);
-  const counts = new Map<ProjectId, number>();
+  const counts = new Map<ProjectId, { count: number; scheduledCount: number }>();
   if (olderSettledBeforeMs !== undefined) {
     for (const row of rows) {
       if (isOlderSettledThreadShell(row, olderSettledBeforeMs)) {
-        counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
+        const entry = counts.get(row.projectId) ?? { count: 0, scheduledCount: 0 };
+        entry.count += 1;
+        if (row.scheduled === true || row.scheduledTaskId != null) entry.scheduledCount += 1;
+        counts.set(row.projectId, entry);
       }
     }
   }
@@ -232,7 +239,11 @@ function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
     subagentThreadIds,
     remoteTaskParentIds,
     olderSettledBeforeMs,
-    olderSettledCounts: Array.from(counts, ([projectId, count]) => ({ projectId, count })),
+    olderSettledCounts: Array.from(counts, ([projectId, { count, scheduledCount }]) => ({
+      projectId,
+      count,
+      ...(scheduledCount > 0 ? { scheduledCount } : {}),
+    })),
   };
 }
 
