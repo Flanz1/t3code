@@ -4825,3 +4825,21 @@ it.effect("does not touch the coordinator of a launch that did not ask for it", 
     assert.lengthOf(test.updates, 0);
   }).pipe(Effect.provide(test.harness.layer));
 });
+
+it.effect("a coordinator launch keeps who launched it and its scheduled task", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const launchedBy = { threadId: ThreadId.make("thread:launcher") };
+    const scheduledTaskId = ScheduledTaskId.make("scheduled-task:coordinator");
+    const { projection, coordinator } = yield* launches.launch({
+      ...coordinatorLaunch,
+      launchedBy,
+      initialMessage: { text: "Coordinate", attachments: [], scheduledTaskId },
+    });
+    assert.equal(coordinator, "assigned");
+    assert.deepEqual(projection.thread.launchedBy, launchedBy);
+    assert.equal(projection.thread.scheduledTaskId, scheduledTaskId);
+    assert.equal(projection.messages[0]?.scheduledTaskId, scheduledTaskId);
+  }).pipe(Effect.provide(test.harness.layer));
+});
