@@ -64,4 +64,24 @@ describe("selectThreadRelationshipShells", () => {
       ),
     ).toEqual(["current", "parent"]);
   });
+
+  it("keeps its launcher, the threads it launched, and only their subagents", () => {
+    const launchedBy = (launcher: string) => ({ launchedBy: { threadId: launcher } });
+    const subagentOf = (parentThreadId: string) => ({
+      lineage: { parentThreadId, relationshipToParent: "subagent" },
+    });
+    const threads = [
+      { ...shell("current"), ...launchedBy("coordinator") },
+      shell("coordinator"),
+      { ...shell("launched"), ...launchedBy("current") },
+      { ...shell("worker"), ...subagentOf("launched") },
+      shell("fork-of-launched", "launched"),
+      { ...shell("launched-elsewhere"), ...launchedBy("coordinator") },
+    ] as unknown as ReadonlyArray<OrchestrationV2ThreadShell>;
+    expect(
+      selectThreadRelationshipShells(threadId, null as Projection, threads).map(
+        (thread) => thread.id,
+      ),
+    ).toEqual(["current", "coordinator", "launched", "worker"]);
+  });
 });

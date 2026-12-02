@@ -13,6 +13,7 @@ import {
   type OrchestrationV2ThreadProjection,
   ProjectId,
   ProviderInstanceId,
+  ScheduledTaskId,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -69,11 +70,15 @@ it("stamps authoritative provenance on commands that create threads or messages"
       title: "Somewhere else",
     },
     // A client's message goes through intake; only the server folds one into the creation.
+    // Its scheduled task id is what marks the thread as a task's, so a client cannot forge one.
     initialMessage: {
       messageId: MessageId.make("message:thread-management:forged"),
       text: "Forged",
       attachments: [],
+      scheduledTaskId: ScheduledTaskId.make("scheduled-task:forged"),
     },
+    // Nor a thread here that launched it.
+    launchedBy: { threadId: ThreadId.make("thread:forged-launcher") },
     // Nor a workflow run it is a step of.
     workflowRun: {
       environmentId: EnvironmentId.make("environment:elsewhere"),
@@ -93,6 +98,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
   });
   expect(stamped).not.toHaveProperty("linkOrigin");
   expect(stamped).not.toHaveProperty("delegatedFrom");
+  expect(stamped).not.toHaveProperty("launchedBy");
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
 });

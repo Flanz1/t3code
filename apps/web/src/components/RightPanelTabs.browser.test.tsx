@@ -10,6 +10,7 @@ import type { RightPanelSurface } from "~/rightPanelStore";
 import { act, render, stubGlobal } from "../../test/render";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
+import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { subscribePreviewAction } from "./preview/previewActionBus";
 
 const navigateHistory = vi.hoisted(() => vi.fn());
@@ -347,6 +348,45 @@ describe("device tab rename", () => {
 });
 
 describe("add surface launcher", () => {
+  it("stays in place and opens its menu while the tab strip overflows", async () => {
+    const container = document.createElement("div");
+    container.style.cssText = "width: 320px; height: 200px; display: flex";
+    await using screen = await render(
+      <SharedTooltipProvider>
+        <RightPanelTabs
+          {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+          mode="embedded"
+          surfaces={surfaces}
+          activeSurfaceId={surfaces[0]!.id}
+        >
+          {null}
+        </RightPanelTabs>
+      </SharedTooltipProvider>,
+      { container },
+    );
+    const strip = screen.container.querySelector<HTMLElement>(
+      '[data-right-panel-tab-list] [data-slot="scroll-area-viewport"]',
+    )!;
+    const addButton = screen.getByRole("button", { name: "Add panel surface" });
+    expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
+
+    await expect.element(addButton).toBeInViewport({ ratio: 1 });
+    const { left } = addButton.element().getBoundingClientRect();
+    expect(left).toBeLessThan(strip.getBoundingClientRect().left);
+
+    strip.scrollLeft = strip.scrollWidth;
+    await expect.element(addButton).toBeInViewport({ ratio: 1 });
+    expect(addButton.element().getBoundingClientRect().left).toBe(left);
+
+    // The tooltip must describe the button itself, and give way to the menu.
+    await userEvent.hover(addButton);
+    await expect.element(addButton).toHaveAttribute("aria-describedby");
+
+    await userEvent.click(addButton);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expect.element(addButton).not.toHaveAttribute("aria-describedby");
+  });
+
   it("hides the button, closes the open menu and stops taking Mod+T and the desktop menu action once no surface can be added", async () => {
     const menuListeners = new Set<(action: string) => void>();
     using _bridge = stubGlobal("desktopBridge", {

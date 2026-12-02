@@ -451,9 +451,23 @@ export function selectThreadRelationshipShells(
   const current = threads.find((thread) => thread.id === threadId);
   const currentParentId = current === undefined ? null : shellParentThreadId(current);
   if (currentParentId !== null) named.add(currentParentId);
-  return threads.filter(
-    (thread) => named.has(thread.id) || shellParentThreadId(thread) === threadId,
+  const launcherId = (projection?.thread ?? current)?.launchedBy?.threadId;
+  if (launcherId !== undefined) named.add(launcherId);
+  // Threads this one launched, and their subagents so their rows can count working agents.
+  const launched = new Set(
+    threads.filter((thread) => thread.launchedBy?.threadId === threadId).map(({ id }) => id),
   );
+  return threads.filter((thread) => {
+    const parentId = shellParentThreadId(thread);
+    return (
+      named.has(thread.id) ||
+      launched.has(thread.id) ||
+      parentId === threadId ||
+      (parentId !== null &&
+        launched.has(parentId) &&
+        thread.lineage.relationshipToParent === "subagent")
+    );
+  });
 }
 
 const relationshipShellsAtomFamily = Atom.family((key: string) => {

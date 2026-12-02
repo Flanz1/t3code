@@ -54,9 +54,14 @@ vi.mock("../../state/vcs", () => ({
   vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
 }));
 vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
-vi.mock("../../state/projects", () => ({
-  projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
-}));
+vi.mock("../../state/projects", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const { EMPTY_SCHEDULED_LISTING } = await import("@t3tools/client-runtime/state/thread-inbox");
+  return {
+    projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
+    scheduledListingAtom: Atom.make(EMPTY_SCHEDULED_LISTING),
+  };
+});
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: mocks.session },
 }));

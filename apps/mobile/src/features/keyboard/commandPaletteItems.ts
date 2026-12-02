@@ -23,6 +23,8 @@ export interface CommandPaletteItem {
   readonly threadSearch?: ThreadSearchSubject;
   /** Listed last in its group, as the thread already open. */
   readonly secondary?: boolean;
+  /** Left out of the unsearched list, as a thread the Scheduled tab holds. */
+  readonly searchOnly?: boolean;
   readonly run: () => void;
 }
 
@@ -50,7 +52,9 @@ export function filterCommandPaletteItems(
   const actionsOnly = query.startsWith(">");
   const normalizedQuery = foldSearchQuery(actionsOnly ? query.slice(1) : query);
   const candidates = actionsOnly ? items.filter((item) => item.kind === "action") : items;
-  if (!normalizedQuery) return candidates.filter((item) => item.kind !== "project");
+  if (!normalizedQuery) {
+    return candidates.filter((item) => item.kind !== "project" && !item.searchOnly);
+  }
 
   // On equal match classes, groups keep this order, as on web.
   const kinds = ["action", "thread", "project"] as const;

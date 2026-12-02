@@ -119,6 +119,7 @@ import {
   type WorktreeRepositorySelection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useConnectionsReady, useWorkspaceEnvironments } from "../../state/workspace";
+import { scheduledListingAtom } from "../../state/projects";
 
 type WorkspaceMode = "local" | "worktree";
 
@@ -250,6 +251,7 @@ export function NewTaskFlowProvider(
   const projects = useProjects();
   const messages = useMessages();
   const threads = useThreadShells();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const { savedConnectionsById } = useSavedRemoteConnections();
   const groupingSettings = useMobileProjectGroupingSettings();
 
@@ -265,6 +267,7 @@ export function NewTaskFlowProvider(
     threads,
     pendingTasks: [],
     projectSortOrder: "updated_at",
+    scheduledListing,
   });
 
   const flowKey = props.flowKey ?? INACTIVE_FLOW_KEY;

@@ -1,7 +1,11 @@
 // @effect-diagnostics globalTimers:off - Shelf placement timers run in web and native clients, outside an Effect runtime.
+import type { EnvironmentId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
+
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
-import { effectiveSnoozed } from "./threadSettled.ts";
+import { effectiveSnoozed, hasUnseenRunFailure } from "./threadSettled.ts";
 
 type WorkingThreadInput = Pick<
   EnvironmentThreadShell,
@@ -47,6 +51,152 @@ export function asLaunchingThread<T extends EnvironmentThreadShell>(thread: T): 
       updatedAt: thread.updatedAt,
     },
   };
+}
+
+/** What thread lists need to leave scheduled threads to their project's Scheduled tab. */
+export interface ScheduledListing {
+  /** "No project" chats, keyed `environmentId:projectId`; they have no Scheduled tab. */
+  readonly projectsWithoutScheduledTab: ReadonlySet<string>;
+  /** Threads a task is bound to; see `scheduledBindingKeys`. */
+  readonly boundThreadKeys: ReadonlySet<string>;
+}
+
+export const EMPTY_SCHEDULED_LISTING: ScheduledListing = {
+  projectsWithoutScheduledTab: new Set(),
+  boundThreadKeys: new Set(),
+};
+
+/** Projects with no Scheduled tab ("No project" chats), keyed `environmentId:projectId`. */
+export function projectKeysWithoutScheduledTab(
+  projects: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly id: string;
+    readonly isScratch?: boolean | undefined;
+  }>,
+): ReadonlySet<string> {
+  return new Set(
+    projects.flatMap((project) =>
+      project.isScratch === true ? [`${project.environmentId}:${project.id}`] : [],
+    ),
+  );
+}
+
+const boundThreadKey = (environmentId: string, projectId: string, threadId: string) =>
+  `${environmentId}:${projectId}:${threadId}`;
+
+/**
+ * One environment's bound threads, keyed by the task's project too. A thread counts only in
+ * that project, whose Scheduled tab lists it with the task, so no thread is listed nowhere.
+ * The server counts older settled bound threads by the same rule.
+ */
+export function scheduledBindingKeys(
+  environmentId: string,
+  tasks: ReadonlyArray<{ readonly projectId: string; readonly threadId: string | null }>,
+): ReadonlyArray<string> {
+  return tasks.flatMap((task) =>
+    task.threadId === null ? [] : [boundThreadKey(environmentId, task.projectId, task.threadId)],
+  );
+}
+
+type ScheduledThreadInput = Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id"> &
+  Partial<Pick<EnvironmentThreadShell, "scheduledTaskId">>;
+
+/** Whether a scheduled task started the thread or is bound to it. */
+export function isScheduledThread(
+  thread: ScheduledThreadInput,
+  listing: ScheduledListing,
+): boolean {
+  return (
+    thread.scheduledTaskId != null ||
+    listing.boundThreadKeys.has(boundThreadKey(thread.environmentId, thread.projectId, thread.id))
+  );
+}
+
+/**
+ * Both clients' listing input, from their projects and each environment's task list. It keeps
+ * its identity until a binding or project changes, so task run updates rebuild no list.
+ */
+export function createScheduledListingAtom(input: {
+  readonly projectsAtom: Atom.Atom<Parameters<typeof projectKeysWithoutScheduledTab>[0]>;
+  readonly tasksAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<
+    AsyncResult.AsyncResult<{ readonly tasks: Parameters<typeof scheduledBindingKeys>[1] }, unknown>
+  >;
+}): Atom.Atom<ScheduledListing> {
+  let signature = JSON.stringify([[], []]);
+  let listing = EMPTY_SCHEDULED_LISTING;
+  return Atom.make((get) => {
+    const projects = get(input.projectsAtom);
+    const tabless = projectKeysWithoutScheduledTab(projects);
+    const environmentIds = new Set(
+      projects.map((project) => project.environmentId as EnvironmentId),
+    );
+    // Until an environment's tasks load, its bound threads stay listed.
+    const bound = [...environmentIds].flatMap((environmentId) =>
+      scheduledBindingKeys(
+        environmentId,
+        Option.getOrNull(AsyncResult.value(get(input.tasksAtom(environmentId))))?.tasks ?? [],
+      ),
+    );
+    const next = JSON.stringify([[...tabless].sort(), [...bound].sort()]);
+    if (next !== signature) {
+      signature = next;
+      listing = { projectsWithoutScheduledTab: tabless, boundThreadKeys: new Set(bound) };
+    }
+    return listing;
+  }).pipe(Atom.withLabel("scheduled-listing"));
+}
+
+type ScheduledRunInput = ScheduledThreadInput &
+  Pick<
+    EnvironmentThreadShell,
+    | "settledOverride"
+    | "pinnedAt"
+    | "hasPendingApprovals"
+    | "hasPendingUserInput"
+    | "pendingSubagentRequest"
+    | "pendingGuestMessageCount"
+    | "runtime"
+    | "latestRun"
+    | "lastVisitedAt"
+  >;
+
+/**
+ * The thread lists' "needs you" states, until handled: an approval, an answer, a guest's
+ * request, a usage limit, or a failure not yet opened. Settling also handles it.
+ */
+function scheduledRunNeedsUser(thread: ScheduledRunInput): boolean {
+  if (thread.settledOverride === "settled") return false;
+  if (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0
+  ) {
+    return true;
+  }
+  if (thread.runtime?.status !== "failed") return false;
+  if (thread.runtime.lastErrorClass === "usage_limit") return true;
+  // A runtime failure without a failed run has nothing to date it, so it stays.
+  return thread.latestRun?.status !== "failed" || hasUnseenRunFailure(thread);
+}
+
+/**
+ * Whether thread lists leave a thread to its project's Scheduled tab: a scheduled task's run
+ * or bound thread, unless it is pinned or needs the user. Searches still include it. A project
+ * without that tab keeps listing its threads, so none is listed nowhere.
+ */
+export function isLeftToScheduledTab(
+  thread: ScheduledRunInput,
+  listing: ScheduledListing,
+): boolean {
+  return (
+    isScheduledThread(thread, listing) &&
+    thread.pinnedAt == null &&
+    !listing.projectsWithoutScheduledTab.has(`${thread.environmentId}:${thread.projectId}`) &&
+    !scheduledRunNeedsUser(thread)
+  );
 }
 
 type InboxThreadInput = Pick<

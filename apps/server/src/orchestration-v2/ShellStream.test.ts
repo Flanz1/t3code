@@ -5,7 +5,7 @@ import type {
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
-import { ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ProjectId, ProviderInstanceId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -330,6 +330,22 @@ describe("omitOlderSettledShells", () => {
       "side-chat",
     ]);
     expect(result.olderSettled.counts).toEqual([{ projectId: "project-a", count: 5 }]);
+  });
+
+  it("says how many older settled threads a scheduled task started", () => {
+    const scheduled = { scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit") };
+    const result = omit([
+      ...newest.map((thread, index) => (index % 2 === 0 ? { ...thread, ...scheduled } : thread)),
+      row("old-run", 30, scheduled),
+      row("old-run-2", 31, scheduled),
+      row("old-own", 32),
+      row("b-old-own", 40),
+    ]);
+    expect(result.olderSettled.counts).toEqual([
+      { projectId: "project-a", count: 3, scheduledCount: 2 },
+      // Absent when none, as older servers send it.
+      { projectId: "project-b", count: 1 },
+    ]);
   });
 
   // Clients list a task delegated from a linked environment under its parent there, so an older

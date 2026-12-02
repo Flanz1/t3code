@@ -5800,7 +5800,10 @@ describe("OrchestratorMcpService thread list", () => {
   const shells = [
     shell("thread:a-snoozed", "project:a", true),
     shell("thread:a-awake", "project:a", false),
-    shell("thread:b-snoozed", "project:b", true, true, true),
+    {
+      ...shell("thread:b-snoozed", "project:b", true, true, true),
+      launchedBy: { threadId: ThreadId.make("thread:a-awake") },
+    },
     {
       ...shell("thread:a-awaiting-command", "project:a", false),
       activityRunStatus: null,
@@ -5840,6 +5843,7 @@ describe("OrchestratorMcpService thread list", () => {
                 ...thread,
                 mayBeLive: isLiveSubagentShell(thread),
                 hasRemoteTasks: false,
+                scheduled: false,
               })),
             ),
           getShellSnapshot: (options) => {
@@ -5896,6 +5900,11 @@ describe("OrchestratorMcpService thread list", () => {
       assert.deepStrictEqual(
         listed.threads.map((thread) => thread.pinned),
         [false, true],
+      );
+      // Only a launched thread names its launcher.
+      assert.deepStrictEqual(
+        listed.threads.map((thread) => thread.launchedBy),
+        [undefined, { threadId: ThreadId.make("thread:a-awake") }],
       );
       assert.deepStrictEqual(
         listed.threads.map((thread) => [thread.blockedOnThreadWait, thread.pendingBackgroundTasks]),
