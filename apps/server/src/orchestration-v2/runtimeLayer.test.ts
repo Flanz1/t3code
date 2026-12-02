@@ -15515,67 +15515,110 @@ it.effect.each([
 
 it.effect.each([
   { name: "is not reported when a coordinator tier takes over", input: {}, notices: 0 },
+  {
+    name: "is not reported once a coordinator tier resumed it",
+    input: {},
+    resume: true,
+    notices: 0,
+  },
+  {
+    name: "is reported while a coordinator request is pending",
+    input: {},
+    request: true,
+    notices: 1,
+  },
   { name: "is reported when no coordinator tiers are set", input: { tiers: [] }, notices: 1 },
   { name: "is reported for a non-coordinator", input: { coordinator: false }, notices: 1 },
   { name: "is reported when the coordinator was stopped", input: {}, stop: true, notices: 1 },
   { name: "is reported when its coordinator resume is off", input: {}, cancel: true, notices: 1 },
   { name: "is reported for another coordinator error", input: {}, error: true, notices: 1 },
-])("a launched thread's failure $name", ({ input, stop, cancel, error, notices }) =>
-  coordinatorTierTest(
-    cancel ? { tiers: coordinatorTiers.slice(0, 1) } : input,
-    ({ threadId, sweep, runs, finish }) =>
-      Effect.gen(function* () {
-        const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const reactor = yield* LaunchedThreadFailureReactor.LaunchedThreadFailureReactor;
-        yield* finish("limited", 60);
-        if (cancel) {
-          yield* sweep;
-          const armed = (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery!;
-          yield* orchestrator.dispatch({
-            type: "thread.metadata.update",
-            commandId: CommandId.make("coordinator-tiers:cancel-before-notice"),
+])(
+  "a launched thread's failure $name",
+  ({ input, stop, cancel, error, resume, request, notices }) =>
+    coordinatorTierTest(
+      cancel ? { tiers: coordinatorTiers.slice(0, 1) } : input,
+      ({ threadId, sweep, runs, finish }) =>
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const reactor = yield* LaunchedThreadFailureReactor.LaunchedThreadFailureReactor;
+          yield* finish("limited", 60);
+          if (cancel) {
+            yield* sweep;
+            const armed = (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery!;
+            yield* orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make("coordinator-tiers:cancel-before-notice"),
+              threadId,
+              limitRecovery: { runId: armed.runId, resetAt: armed.resetAt, autoResume: false },
+            });
+          }
+          if (stop) {
+            yield* orchestrator.dispatch({
+              type: "thread.stop",
+              commandId: CommandId.make("coordinator-tiers:stop-before-notice"),
+              threadId,
+            });
+          }
+          if (error) {
+            const item = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
+              (candidate) => candidate.type === "error",
+            );
+            if (item?.type !== "error") return yield* Effect.die("expected an error item");
+            const events = yield* EventSink.EventSinkV2;
+            yield* events.write({
+              events: [
+                {
+                  id: EventId.make("tiers:other-failure"),
+                  type: "turn-item.updated",
+                  threadId,
+                  occurredAt: yield* DateTime.now,
+                  payload: { ...item, failure: { ...item.failure, class: "provider_error" } },
+                },
+              ],
+            });
+          }
+          const failed = (yield* runs)[0]!;
+          if (resume) {
+            yield* sweep;
+            assert.deepEqual(modelsOf(yield* runs), ["tier-1", "tier-2"]);
+          }
+          if (request) {
+            const events = yield* EventSink.EventSinkV2;
+            const now = yield* DateTime.now;
+            yield* events.write({
+              events: [
+                {
+                  id: EventId.make("tiers:pending-request"),
+                  type: "runtime-request.updated",
+                  threadId,
+                  occurredAt: now,
+                  payload: {
+                    id: RuntimeRequestId.make("tiers:pending-request"),
+                    nodeId: failed.rootNodeId!,
+                    providerTurnId: null,
+                    nativeRequestRef: null,
+                    kind: "command",
+                    status: "pending",
+                    responseCapability: { type: "not_resumable", reason: "test" },
+                    createdAt: now,
+                    resolvedAt: null,
+                  },
+                },
+              ],
+            });
+          }
+          yield* reactor.handle({
+            id: EventId.make("tiers:notice"),
+            type: "run.updated",
             threadId,
-            limitRecovery: { runId: armed.runId, resetAt: armed.resetAt, autoResume: false },
+            runId: failed.id,
+            occurredAt: yield* DateTime.now,
+            payload: failed,
           });
-        }
-        if (stop) {
-          yield* orchestrator.dispatch({
-            type: "thread.stop",
-            commandId: CommandId.make("coordinator-tiers:stop-before-notice"),
-            threadId,
-          });
-        }
-        if (error) {
-          const item = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
-            (candidate) => candidate.type === "error",
+          const launcher = yield* orchestrator.getThreadProjection(
+            ThreadId.make("coordinator-tiers:launcher"),
           );
-          if (item?.type !== "error") return yield* Effect.die("expected an error item");
-          const events = yield* EventSink.EventSinkV2;
-          yield* events.write({
-            events: [
-              {
-                id: EventId.make("tiers:other-failure"),
-                type: "turn-item.updated",
-                threadId,
-                occurredAt: yield* DateTime.now,
-                payload: { ...item, failure: { ...item.failure, class: "provider_error" } },
-              },
-            ],
-          });
-        }
-        const failed = (yield* runs)[0]!;
-        yield* reactor.handle({
-          id: EventId.make("tiers:notice"),
-          type: "run.updated",
-          threadId,
-          runId: failed.id,
-          occurredAt: yield* DateTime.now,
-          payload: failed,
-        });
-        const launcher = yield* orchestrator.getThreadProjection(
-          ThreadId.make("coordinator-tiers:launcher"),
-        );
-        assert.lengthOf(launcher.messages, notices);
-      }),
-  ),
+          assert.lengthOf(launcher.messages, notices);
+        }),
+    ),
 );

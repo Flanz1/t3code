@@ -18134,9 +18134,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     dispatch: dispatchWithReceipt,
     coordinatorTierResumes: Effect.fn("OrchestratorV2.coordinatorTierResumes")(
       function* (threadId: ThreadId, run: OrchestrationV2Run) {
-        const thread = yield* projectionStore.getThread(threadId);
+        const { thread, runs, runtimeRequests } = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["runs", "runtimeRequests"],
+        );
+        // The worker can resume the run, and switch providers, before anyone asks.
+        if (runs.some((candidate) => candidate.usageLimitContinuationOfRunId === run.id)) {
+          return true;
+        }
         const recovery = thread.limitRecovery;
         if (
+          runtimeRequests.some((request) => request.status === "pending") ||
           thread.archivedAt !== null ||
           thread.deletedAt !== null ||
           thread.settledOverride === "settled" ||
