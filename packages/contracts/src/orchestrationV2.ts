@@ -503,6 +503,7 @@ export const OrchestrationV2ProviderCapabilities = Schema.Struct({
 export type OrchestrationV2ProviderCapabilities = typeof OrchestrationV2ProviderCapabilities.Type;
 
 export const OrchestrationV2LimitRecovery = Schema.Struct({
+  coordinatorTierRecovery: Schema.optionalKey(Schema.Literal(true)),
   requestId: Schema.optional(CommandId),
   runId: RunId,
   resetAt: IsoDateTime,

@@ -5,6 +5,7 @@ import {
   isProviderAvailable,
   MessageId,
   type ModelSelection,
+  type CoordinatorModelTier,
   NodeId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
@@ -376,7 +377,11 @@ function listCapabilityModels(input: {
 }
 
 /** Names advertised slugs to retry with: same last `/` segment first, else a short list. */
-function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, requested: string) {
+function advertisedModelsHint(
+  models: ReadonlyArray<ServerProviderModel>,
+  requested: string,
+  reader: "agent" | "person",
+) {
   const lastSegment = (slug: string) => slug.slice(slug.lastIndexOf("/") + 1).toLowerCase();
   const wanted = lastSegment(requested);
   const close = models.filter((model) => lastSegment(model.slug) === wanted);
@@ -391,7 +396,9 @@ function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, reques
     .slice(0, LISTED_MODEL_LIMIT);
   const omitted = models.length - listed.length;
   return `Advertised models: ${listed.map((model) => model.slug).join(", ")}${
-    omitted > 0 ? ` and ${omitted} more; orchestrator_capabilities with search finds them` : ""
+    omitted > 0
+      ? ` and ${omitted} more${reader === "agent" ? "; orchestrator_capabilities with search finds them" : ""}`
+      : ""
   }.`;
 }
 
@@ -446,7 +453,11 @@ export const withWorkspaceModels = (
 const withV = (version: string) => (version.startsWith("v") ? version : `v${version}`);
 
 /** A provider that lists no models accepts any slug. */
-export const requireAdvertisedModel = (provider: ServerProvider, model: string) => {
+export const requireAdvertisedModel = (
+  provider: ServerProvider,
+  model: string,
+  reader: "agent" | "person" = "agent",
+) => {
   if (provider.models.length === 0 || advertisedModel(provider, model) !== undefined) {
     return Effect.void;
   }
@@ -458,8 +469,8 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     failure(
       "model_unavailable",
       updateRequired === undefined
-        ? `Model ${model} is not advertised by provider ${provider.instanceId}. ${advertisedModelsHint(provider.models, model)}`
-        : `Model ${model} needs provider ${provider.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the provider's binary path at a newer install.`,
+        ? `Model ${model} is not advertised by provider ${provider.instanceId}. ${advertisedModelsHint(provider.models, model, reader)}`
+        : `Model ${model} needs provider ${provider.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. ${reader === "agent" ? "Ask the user to update" : "Update"} it or point the provider's binary path at a newer install.`,
     ),
   );
 };
@@ -554,6 +565,53 @@ export const validateModelOptions = (
       )
     : Effect.succeed(normalized);
 };
+
+export const validateCoordinatorTiers = Effect.fn("validateCoordinatorTiers")(function* (
+  tiers: ReadonlyArray<CoordinatorModelTier>,
+  providers: ReadonlyArray<ServerProvider>,
+) {
+  const validateTier = Effect.fnUntraced(function* (tier: CoordinatorModelTier) {
+    const provider = providers.find(
+      (candidate) => candidate.instanceId === tier.providerInstanceId,
+    );
+    if (!provider)
+      return yield* failure(
+        "provider_unavailable",
+        `Provider instance ${tier.providerInstanceId} is not registered.`,
+      );
+    if (provider.models.length === 0)
+      return yield* failure(
+        "model_unavailable",
+        `Provider ${provider.instanceId} advertises no models.`,
+      );
+    const suffixed = antigravitySuffixedModel(provider, tier.model);
+    const model = suffixed?.model ?? tier.model;
+    yield* requireAdvertisedModel(provider, model, "person");
+    const options =
+      tier.options === undefined
+        ? undefined
+        : Object.entries(tier.options).map(([id, value]) => ({ id, value }));
+    const normalized = yield* validateModelOptions(provider, model, options);
+    const selections = new Map(normalized?.map((option) => [option.id, option.value]));
+    if (suffixed && !selections.has(suffixed.thinking.id))
+      selections.set(suffixed.thinking.id, suffixed.thinking.value);
+    return {
+      providerInstanceId: tier.providerInstanceId,
+      model,
+      ...(selections.size > 0 || options !== undefined
+        ? { options: Object.fromEntries(selections) }
+        : {}),
+    };
+  });
+  return yield* Effect.forEach(tiers, (tier, index) =>
+    validateTier(tier).pipe(
+      // Settings shows the message beside the row this prefix names.
+      Effect.mapError((error) =>
+        failure(error.code, `coordinatorModelTiers[${index}]: ${error.message}`),
+      ),
+    ),
+  );
+});
 
 function taskStatusForRun(
   run: Pick<OrchestrationV2Run, "status" | "restartCancelledBackgroundWork"> | undefined,

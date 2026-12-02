@@ -43,6 +43,24 @@ const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
+it("defaults coordinator tiers to empty and preserves their priority and model options", () => {
+  const coordinatorModelTiers = [
+    { providerInstanceId: "codex", model: "first", options: { reasoningEffort: "high" } },
+    { providerInstanceId: "other", model: "second" },
+  ];
+  expect(decodeServerSettings({}).coordinatorModelTiers).toEqual([]);
+  expect(decodeClientServerSettingsPatch({})).not.toHaveProperty("coordinatorModelTiers");
+  expect(decodeServerSettings({ coordinatorModelTiers }).coordinatorModelTiers).toEqual(
+    coordinatorModelTiers,
+  );
+  expect(decodeClientServerSettingsPatch({ coordinatorModelTiers })).toEqual({
+    coordinatorModelTiers,
+  });
+  expect(() =>
+    decodeServerSettingsPatch({ coordinatorModelTiers: [{ model: "first" }] }),
+  ).toThrow();
+});
+
 it("drops theme defaults from a client's settings patch", () => {
   expect(
     decodeClientServerSettingsPatch({

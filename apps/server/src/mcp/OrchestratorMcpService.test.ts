@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  type CoordinatorModelTier,
   ContextTransferId,
   EnvironmentId,
   GitCommandError,
@@ -6515,6 +6516,69 @@ describe("OrchestratorMcpService thread stop", () => {
         assert.deepEqual(yield* interruptMessages(threadId), [stop.message]);
         assert.deepEqual(yield* interruptMessages(childThreadId), [stop.message]);
       }).pipe(Effect.provide(layerTest));
+    }),
+  );
+});
+
+describe("validateCoordinatorTiers", () => {
+  const providers = [
+    {
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+      enabled: false,
+      installed: true,
+      version: "test",
+      status: "disabled",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-09-13T00:00:00.000Z",
+      models: [
+        { slug: "known", name: "known", isCustom: false, capabilities: { optionDescriptors: [] } },
+      ],
+      slashCommands: [],
+      skills: [],
+    },
+  ] satisfies ReadonlyArray<ServerProvider>;
+  const known: CoordinatorModelTier = {
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    model: "known",
+  };
+
+  it.effect("accepts a disabled provider and names the row of an unknown provider or model", () =>
+    Effect.gen(function* () {
+      const validate = (tier: CoordinatorModelTier) =>
+        OrchestratorMcpService.validateCoordinatorTiers([known, tier], providers);
+      assert.deepEqual(yield* validate(known), [known, known]);
+      const provider = yield* validate({
+        ...known,
+        providerInstanceId: ProviderInstanceId.make("foo"),
+      }).pipe(Effect.flip);
+      assert.equal(
+        provider.message,
+        "coordinatorModelTiers[1]: Provider instance foo is not registered.",
+      );
+      const model = yield* validate({ ...known, model: "unknown" }).pipe(Effect.flip);
+      assert.match(model.message, /^coordinatorModelTiers\[1\]: Model unknown is not advertised/);
+      const crowded = providers.map((provider) => ({
+        ...provider,
+        models: Array.from({ length: 30 }, (_, index) => ({
+          ...provider.models[0]!,
+          slug: `model-${index}`,
+        })),
+        updateRequiredModels: [{ slug: "newer", name: "newer", minVersion: "2.0.0" }],
+      }));
+      const fail = (slug: string, reader?: "person") =>
+        OrchestratorMcpService.requireAdvertisedModel(crowded[0]!, slug, reader).pipe(Effect.flip);
+      const person = yield* OrchestratorMcpService.validateCoordinatorTiers(
+        [{ ...known, model: "unknown" }],
+        crowded,
+      ).pipe(Effect.flip);
+      assert.match(person.message, /^coordinatorModelTiers\[0\]: .*Advertised models: .* more\.$/);
+      assert.notInclude(person.message, "orchestrator_capabilities");
+      assert.include((yield* fail("unknown")).message, "orchestrator_capabilities with search");
+      assert.notInclude((yield* fail("newer", "person")).message, "Ask the user");
+      assert.include((yield* fail("newer")).message, "Ask the user");
+      const options = yield* validate({ ...known, options: { effort: "high" } }).pipe(Effect.flip);
+      assert.match(options.message, /^coordinatorModelTiers\[1\]: Model known .* rejected options/);
     }),
   );
 });
