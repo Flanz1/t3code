@@ -27,6 +27,7 @@ import {
   steadyShellsHoldingAtom,
   threadEnvironment,
 } from "../../state/threads";
+import { scheduledListingAtom } from "../../state/projects";
 import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -63,8 +64,8 @@ const ACTION_FAILURES: Record<ThreadListAction, string> = {
   archive: msg("The thread could not be archived."),
   unarchive: msg("The thread could not be unarchived."),
   delete: msg("The thread could not be deleted."),
-  settle: msg("The thread could not be settled."),
-  unsettle: msg("The thread could not be un-settled."),
+  settle: msg("The thread could not be resolved."),
+  unsettle: msg("The thread could not be un-resolved."),
 };
 
 function actionFailureMessage(action: ThreadListAction, cause: Cause.Cause<unknown>): string {
@@ -82,8 +83,8 @@ function selectionHaptic(): void {
 function actionFailureTitle(action: ThreadListAction): string {
   if (action === "archive") return m(msg("Could not archive thread"));
   if (action === "unarchive") return m(msg("Could not unarchive thread"));
-  if (action === "settle") return m(msg("Could not settle thread"));
-  if (action === "unsettle") return m(msg("Could not un-settle thread"));
+  if (action === "settle") return m(msg("Could not resolve thread"));
+  if (action === "unsettle") return m(msg("Could not un-resolve thread"));
   return m(msg("Could not delete thread"));
 }
 
@@ -157,7 +158,7 @@ function useThreadActionExecutor(
           actionFailureTitle(action),
           m(
             msg(
-              "This environment's server does not support settling yet. Update the server to use Settle.",
+              "This environment's server does not support resolving yet. Update the server to use Resolve.",
             ),
           ),
         );
@@ -333,7 +334,7 @@ export function useThreadListActions(): {
                   const failureTitle =
                     action === "Unpinned"
                       ? m(msg("Could not undo unpin"))
-                      : m(msg("Could not undo settle"));
+                      : m(msg("Could not undo resolve"));
                   if (!checkThreadOperationPermission(thread, failureTitle, true)) return false;
                   const result = await snoozeMutation({
                     environmentId: thread.environmentId,
@@ -588,10 +589,10 @@ export function useThreadListActions(): {
   const setThreadAutoSettle = async (thread: EnvironmentThreadShell, enabled: boolean) => {
     if (!environmentSupportsAutoSettleOptOut(thread.environmentId)) {
       Dialog.alert(
-        m(msg("Could not update auto-settle")),
+        m(msg("Could not update auto-resolve")),
         m(
           msg(
-            "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
+            "This environment's server does not support turning auto-resolve off per thread yet. Update the server to use it.",
           ),
         ),
       );
@@ -605,10 +606,10 @@ export function useThreadListActions(): {
     if (result._tag === "Failure") {
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        m(msg("Could not update auto-settle")),
+        m(msg("Could not update auto-resolve")),
         error instanceof Error && errorDisplayMessage(error, m) !== null
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : m(msg("The auto-settle setting could not be changed.")),
+          : m(msg("The auto-resolve setting could not be changed.")),
       );
       return false;
     }
@@ -746,6 +747,7 @@ export function useThreadListActions(): {
       section,
       now: new Date().toISOString(),
       queuedThreadKeys: appAtomRegistry.get(queuedThreadKeysAtom),
+      scheduledListing: appAtomRegistry.get(scheduledListingAtom),
       settlementEnvironmentIds: new Set(configs.keys()),
       snoozeEnvironmentIds: new Set(configs.keys()),
     });

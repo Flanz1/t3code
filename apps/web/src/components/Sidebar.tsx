@@ -36,8 +36,10 @@ import {
   asLaunchingThread,
   createInboxReturnTracker,
   isThreadWorking,
+  type ScheduledListing,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import { activeThreadSortKey, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import { scheduledListingAtom } from "../state/scheduledTasks";
 import {
   nextShownOrder,
   threadSearchMatchKey,
@@ -189,6 +191,7 @@ import {
 } from "./threadActionMenu.logic";
 import {
   applySidebarThreadDrop,
+  filterSidebarV2SearchableThreads,
   filterSidebarV2VisibleThreads,
   groupSidebarThreadsByProject,
   sidebarFolderExpansionKeys,
@@ -388,6 +391,8 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
+  /** Which scheduled runs and bound threads the list leaves to their Scheduled tab. */
+  readonly scheduledListing: ScheduledListing;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -458,6 +463,7 @@ function useSidebarThreads(input: {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly scheduledListing: ScheduledListing;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -473,6 +479,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     threads,
     delegatedUnderParent,
+    scheduledListing,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -522,6 +529,7 @@ function useSidebarThreads(input: {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    scheduledListing,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -540,8 +548,10 @@ function useSidebarThreads(input: {
   });
   const listedSettledThreads = settledThreads.filter(olderSettledShelf.isListed);
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettledThreads);
+  // Every held row, listed or not, so the unloaded count leaves it out.
   const settledCount =
-    settledThreads.length + olderSettledShelf.unloadedCount(partition.visibleThreads);
+    settledThreads.length +
+    olderSettledShelf.unloadedCount(partition.searchableRows, scheduledListing);
   const visibleSettledThreads = (() => {
     const visible = listedSettledThreads.slice(0, settledVisibleCount);
     if (
@@ -620,6 +630,8 @@ function useSidebarThreads(input: {
       ...workingThreads,
       ...snoozedThreads,
       ...settledThreads,
+      // Search finds runs the list leaves to their Scheduled tab.
+      ...partition.unlistedThreads,
     ],
     settledVisibleCount,
     settledCount,
@@ -652,8 +664,12 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    settledThreadKeys: new Set(
+      [...settledThreads, ...partition.unlistedSettledThreads].map(threadShellKey),
+    ),
+    snoozedThreadKeys: new Set(
+      [...snoozedThreads, ...partition.unlistedSnoozedThreads].map(threadShellKey),
+    ),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -674,13 +690,35 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
+    scheduledListing,
     serverConfigs,
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
   } = input;
   const preciseNow = new Date().toISOString();
-  const visible = filterSidebarV2VisibleThreads(threads, scopedProjectKeys, delegatedUnderParent);
+  const searchableRows = filterSidebarV2SearchableThreads(
+    threads,
+    scopedProjectKeys,
+    delegatedUnderParent,
+  );
+  const visible = filterSidebarV2VisibleThreads(
+    threads,
+    scopedProjectKeys,
+    delegatedUnderParent,
+    scheduledListing,
+  );
+  const listed = new Set(visible);
+  const unlisted = searchableRows.filter((thread) => !listed.has(thread));
+  // A search row for an unlisted run still offers its shelf's actions, such as Un-settle.
+  const unlistedSection = (thread: EnvironmentThreadShell) => {
+    const configLoaded = serverConfigs.has(thread.environmentId);
+    return resolveSidebarThreadSection({
+      snoozed: configLoaded && effectiveSnoozed(thread, { now: preciseNow }),
+      settled: configLoaded && thread.settledOverride === "settled",
+      pinned: thread.pinnedAt != null,
+    });
+  };
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   const pinned: EnvironmentThreadShell[] = [];
   const active: EnvironmentThreadShell[] = [];
@@ -766,7 +804,10 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
         firstValidTimestampMs(right.snoozedUntil ?? null),
     ),
     settledThreads: sortSettledThreads(settled),
-    visibleThreads: visible,
+    searchableRows,
+    unlistedThreads: unlisted,
+    unlistedSettledThreads: unlisted.filter((thread) => unlistedSection(thread) === "settled"),
+    unlistedSnoozedThreads: unlisted.filter((thread) => unlistedSection(thread) === "snoozed"),
     snoozeNow: preciseNow,
   };
 }
@@ -976,6 +1017,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1209,6 +1251,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     isSearching: isSearchingThreads,
     scopedProjectKeys: chosenScopeProjectKeys,
     delegatedUnderParent,
+    scheduledListing,
     findThread: (key) => threads.find((candidate) => threadShellKey(candidate) === key),
   });
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
@@ -1473,6 +1516,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: sidebarThreads,
     delegatedUnderParent,
+    scheduledListing,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: coordinatorLayoutEnabled
@@ -1780,7 +1824,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Failed to settle thread"),
+              title: gt("Failed to resolve thread"),
               description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
             }),
           );
@@ -1820,7 +1864,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Failed to un-settle thread"),
+            title: gt("Failed to un-resolve thread"),
             description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
           }),
         );
@@ -2342,9 +2386,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           settlingThreadKeysRef.current.add(activeKey);
           const navigateAfterSettle = planForwardNavigation(activeKey);
           if (navigateAfterSettle) departRouteThread(activeKey);
-          const settled = await run(settleThread(threadRef), gt("Failed to settle thread")).finally(
-            () => settlingThreadKeysRef.current.delete(activeKey),
-          );
+          const settled = await run(
+            settleThread(threadRef),
+            gt("Failed to resolve thread"),
+          ).finally(() => settlingThreadKeysRef.current.delete(activeKey));
           if (
             settled &&
             shouldNavigateAfterThreadPark({
@@ -2364,7 +2409,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           if (
             plan.unsettle &&
-            !(await run(unsettleThread(threadRef), gt("Failed to un-settle thread")))
+            !(await run(unsettleThread(threadRef), gt("Failed to un-resolve thread")))
           )
             return;
           if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), gt("Failed to wake thread"))))
@@ -2517,7 +2562,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               : []),
             {
               id: "settle",
-              label: gt("Settle ({count})", { count: settlingThreads.length }),
+              label: gt("Resolve ({count})", { count: settlingThreads.length }),
               disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
             },
             ...(canSnoozeSelection
@@ -2982,7 +3027,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt("Failed to update auto-settle"),
+                  title: gt("Failed to update auto-resolve"),
                   description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
                 }),
               );
@@ -3169,7 +3214,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ) ?? routeDraftThread);
   const attentionByProject = countAttentionByProject(
     coordinatorLayoutEnabled
-      ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent)
+      ? filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent, scheduledListing)
       : [],
   );
   const chatDays = coordinatorLayoutEnabled
@@ -3975,7 +4020,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Resolved", { $context: "thread list section" })}
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
@@ -3991,7 +4036,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionPlaceholder
                               key="settled-placeholder"
                               marker="settled-placeholder"
-                              label={gt("Settled", { $context: "sidebar section" })}
+                              label={gt("Resolved", { $context: "thread list section" })}
                               showHint={
                                 from !== null &&
                                 (renderedSettledThreads.length === 0 ||
