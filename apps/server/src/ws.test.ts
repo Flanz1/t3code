@@ -829,6 +829,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
                 snoozedUntil: null,
                 mayBeLive: thread.activityRunStatus !== null,
                 hasRemoteTasks: thread.id.startsWith("remote-"),
+                scheduled: false,
               })),
             ),
           readShellSnapshot: (options?: { readonly threadIds?: ReadonlyArray<string> }) =>

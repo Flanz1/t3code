@@ -1,6 +1,10 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import { isThreadWorking as isSidebarThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  EMPTY_SCHEDULED_LISTING,
+  isThreadWorking as isSidebarThreadWorking,
+  scheduledBindingKeys,
+} from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
 import { deriveActiveWorkStartedAt } from "../session-logic.ts";
 import { describe, expect, it } from "vite-plus/test";
@@ -9,6 +13,7 @@ import { AsyncResult } from "effect/reactivity";
 import {
   ADD_PROJECT_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
+  filterSidebarV2SearchableThreads,
   filterSidebarV2VisibleThreads,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -57,7 +62,14 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveProjectExpanded } from "../uiStateStore";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts";
 
 import {
   DEFAULT_INTERACTION_MODE,
@@ -949,9 +961,13 @@ describe("sortSidebarV2ProjectGroups", () => {
     ];
 
     expect(
-      sortSidebarV2ProjectGroups(projects, threads, "updated_at", new Set()).map(
-        (project) => project.projectKey,
-      ),
+      sortSidebarV2ProjectGroups(
+        projects,
+        threads,
+        "updated_at",
+        new Set(),
+        EMPTY_SCHEDULED_LISTING,
+      ).map((project) => project.projectKey),
     ).toEqual(["logical-newer", "logical-older"]);
   });
 });
@@ -1656,6 +1672,7 @@ describe("resolveSidebarRouteReveal", () => {
         isSearching: false,
         scopedProjectKeys,
         delegatedUnderParent: new Set(),
+        scheduledListing: EMPTY_SCHEDULED_LISTING,
         findThread,
       }),
     ).toEqual({ pendingKey: hiddenKey, widensScope: true });
@@ -1671,6 +1688,7 @@ describe("resolveSidebarRouteReveal", () => {
         isSearching: false,
         scopedProjectKeys,
         delegatedUnderParent: new Set(),
+        scheduledListing: EMPTY_SCHEDULED_LISTING,
         findThread,
       }),
     ).toEqual({ pendingKey: null, widensScope: false });
@@ -1688,6 +1706,7 @@ describe("resolveSidebarRouteReveal", () => {
         isSearching: false,
         scopedProjectKeys,
         delegatedUnderParent: new Set(),
+        scheduledListing: EMPTY_SCHEDULED_LISTING,
         findThread,
       });
     resolve("environment-test:unlisted");
@@ -1703,6 +1722,7 @@ describe("resolveSidebarRouteReveal", () => {
         isSearching: true,
         scopedProjectKeys,
         delegatedUnderParent: new Set(),
+        scheduledListing: EMPTY_SCHEDULED_LISTING,
         findThread,
       }),
     ).toEqual({ pendingKey: hiddenKey, widensScope: false });
@@ -1912,17 +1932,8 @@ describe("filterSidebarV2VisibleThreads", () => {
   it("lists a moved thread once, where it continues", () => {
     const here = EnvironmentId.make("environment-here");
     const there = EnvironmentId.make("environment-there");
-    const thread = (environmentId: EnvironmentId, id: string) => ({
-      environmentId,
-      id: ThreadId.make(id),
-      projectId: "project",
-      archivedAt: null,
-      lineage: {
-        rootThreadId: ThreadId.make(id),
-        parentThreadId: null,
-        relationshipToParent: null,
-      },
-    });
+    const thread = (environmentId: EnvironmentId, id: string) =>
+      makeThreadFixture({ environmentId, id: ThreadId.make(id) });
     const visible = filterSidebarV2VisibleThreads(
       [
         {
@@ -1939,6 +1950,7 @@ describe("filterSidebarV2VisibleThreads", () => {
       ],
       null,
       new Set(),
+      EMPTY_SCHEDULED_LISTING,
     );
     expect(visible.map((entry) => entry.id)).toEqual(["thread-continues"]);
 
@@ -1955,8 +1967,110 @@ describe("filterSidebarV2VisibleThreads", () => {
     };
     const archived = { ...thread(there, "thread-archived-there"), archivedAt: "2026-01-01" };
     expect(
-      filterSidebarV2VisibleThreads([left, archived], null, new Set()).map((entry) => entry.id),
+      filterSidebarV2VisibleThreads([left, archived], null, new Set(), EMPTY_SCHEDULED_LISTING).map(
+        (entry) => entry.id,
+      ),
     ).toEqual(["thread-left"]);
+  });
+
+  it("leaves scheduled runs to the Scheduled tab unless they need the user", () => {
+    const failedRun = {
+      runId: RunId.make("run-failed"),
+      status: "failed" as const,
+      requestedAt: "2026-03-09T10:00:00.000Z",
+      startedAt: "2026-03-09T10:00:00.000Z",
+      completedAt: "2026-03-09T10:05:00.000Z",
+      assistantMessageId: null,
+      sourcePlanRef: null,
+    } as unknown as NonNullable<ThreadFixtureOverrides["latestRun"]>;
+    const runtime = (status: "failed" | "running", lastErrorClass: string | null = null) =>
+      ({
+        status,
+        activeRunId: null,
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        lastErrorClass,
+        updatedAt: "2026-03-09T10:05:00.000Z",
+      }) as unknown as NonNullable<ThreadFixtureOverrides["runtime"]>;
+    const cases: Record<string, ThreadFixtureOverrides> = {
+      done: {},
+      working: { runtime: runtime("running") },
+      approval: { hasPendingApprovals: true },
+      input: { hasPendingUserInput: true },
+      request: { pendingGuestMessageCount: 1 },
+      failed: { runtime: runtime("failed"), latestRun: failedRun },
+      "failed-and-opened": {
+        runtime: runtime("failed"),
+        latestRun: failedRun,
+        lastVisitedAt: "2026-03-09T10:10:00.000Z",
+      },
+      limited: { runtime: runtime("failed", "usage_limit"), latestRun: failedRun },
+    };
+    const threads = Object.entries(cases).map(([id, overrides]) =>
+      makeThreadFixture({
+        ...overrides,
+        id: ThreadId.make(id),
+        scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit"),
+      }),
+    );
+    const listed = filterSidebarV2VisibleThreads(
+      [...threads, makeThreadFixture({ id: ThreadId.make("own-chat") })],
+      null,
+      new Set(),
+      EMPTY_SCHEDULED_LISTING,
+    ).map((entry) => entry.id);
+
+    expect(listed).toEqual(["approval", "input", "request", "failed", "limited", "own-chat"]);
+    // The rule lives in client-runtime; it must keep matching the row's own "needs you" states.
+    const needsYou = ["approval", "input", "request", "failed", "limited"];
+    expect(
+      threads
+        .filter((thread) => needsYou.includes(resolveSidebarRowStatus(thread)))
+        .map((thread) => thread.id),
+    ).toEqual(listed.filter((id) => id !== "own-chat"));
+    // Search still finds every one of them.
+    expect(filterSidebarV2SearchableThreads(threads, null, new Set())).toHaveLength(threads.length);
+  });
+
+  it("keeps listing scheduled runs where the project has no Scheduled tab", () => {
+    const run = makeThreadFixture({
+      scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit"),
+    });
+    const filter = (projectsWithoutScheduledTab: ReadonlySet<string>) =>
+      filterSidebarV2VisibleThreads([run], null, new Set(), {
+        ...EMPTY_SCHEDULED_LISTING,
+        projectsWithoutScheduledTab,
+      });
+
+    expect(filter(new Set())).toEqual([]);
+    expect(filter(new Set([`${run.environmentId}:${run.projectId}`]))).toEqual([run]);
+  });
+
+  it("leaves a bound thread out like a run, keeping pinned ones", () => {
+    const chat = makeThreadFixture({ id: ThreadId.make("chat") });
+    const pinned = makeThreadFixture({
+      id: ThreadId.make("pinned-chat"),
+      pinnedAt: "2026-03-09T10:00:00.000Z",
+    });
+    const pinnedRun = makeThreadFixture({
+      id: ThreadId.make("pinned-run"),
+      pinnedAt: "2026-03-09T10:00:00.000Z",
+      scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit"),
+    });
+    const boundThreadKeys = new Set(
+      scheduledBindingKeys(
+        chat.environmentId,
+        [chat, pinned].map((thread) => ({ projectId: thread.projectId, threadId: thread.id })),
+      ),
+    );
+    const listed = filterSidebarV2VisibleThreads([chat, pinned, pinnedRun], null, new Set(), {
+      ...EMPTY_SCHEDULED_LISTING,
+      boundThreadKeys,
+    });
+
+    expect(listed).toEqual([pinned, pinnedRun]);
+    expect(filterSidebarV2SearchableThreads([chat], null, new Set())).toEqual([chat]);
   });
 });
 

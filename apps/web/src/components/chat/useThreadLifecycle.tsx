@@ -269,7 +269,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to un-settle thread")),
+          title: m(msg("Failed to un-resolve thread")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );
@@ -681,11 +681,13 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       icon={<CheckCircle2Icon />}
       label={
         settledAt
-          ? gt("Settled {time}", { time: formatRelativeTimeLabel(settledAt, undefined, messages) })
-          : gt("Settled", { $context: "thread status" })
+          ? gt("Resolved {time}", { time: formatRelativeTimeLabel(settledAt, undefined, messages) })
+          : gt("Resolved", { $context: "thread state" })
       }
       clockMinute={nowMinute}
-      actionLabel={isUnsettling ? gt("Un-settling...") : gt("Un-settle")}
+      actionLabel={
+        isUnsettling ? gt("Un-resolving...") : gt("Un-resolve", { $context: "verb, thread action" })
+      }
       actionDisabled={!canTriageThread || isUnsettling}
       onAction={() => void handleUnsettleActiveThreadStable()}
     />
@@ -709,6 +711,20 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
+  const canSettleActiveThread =
+    canTriageThread &&
+    serverConfigLoaded &&
+    activeThreadShell !== null &&
+    activeThreadRef !== null &&
+    !activeThreadSettled;
+  const settleActiveThread = () => {
+    if (!activeThreadRef || !threadTriagePermitted(activeThreadRef.environmentId)) return;
+    if (settleAndAdvance(activeThreadRef)) return;
+    void settleThread(activeThreadRef).then(
+      toastThreadActionFailure(m(msg("Failed to resolve thread"))),
+    );
+  };
+  const settleActiveThreadStable = useStableCallback(settleActiveThread);
   const shortcuts = {
     "thread.settle": () => {
       if (!threadTriagePermitted(environmentId)) return false;
@@ -717,10 +733,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
-      if (settleAndAdvance(activeThreadRef)) return;
-      void settleThread(activeThreadRef).then(
-        toastThreadActionFailure(m(msg("Failed to settle thread"))),
-      );
+      settleActiveThread();
     },
     "thread.pin": ({ event }) => {
       // An open project list pins its highlighted project with this key instead.
@@ -759,6 +772,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     activeBranchMismatchKey,
     // A Stop that went unanswered needs the user; one in progress is the thread's work.
     attentionNow: runStop?.state === "unresponsive" ? runStopNow : childInputNow,
+    canSettleActiveThread,
+    settleActiveThreadStable,
     workNow: runStop?.state === "stopping" ? runStopNow : backgroundWorkNow,
     childInputNow,
     goalNow,

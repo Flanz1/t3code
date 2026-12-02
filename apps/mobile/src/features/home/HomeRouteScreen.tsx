@@ -44,6 +44,8 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import { scheduledListingAtom } from "../../state/projects";
+import { useAtomValue } from "@effect/atom-react";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -53,6 +55,7 @@ export function HomeRouteScreen() {
   const { primarySidebarSearchQuery } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
   const projects = useProjects();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   // Stop rebuilding the streaming thread list while Thread covers Home.
   const visible = useHomeRouteVisible();
   const threads = useLaunchingThreads(
@@ -142,12 +145,13 @@ export function HomeRouteScreen() {
           threads,
           pendingTasks: [],
           projectSortOrder: "updated_at",
+          scheduledListing,
         }),
       ).map((scope) => ({
         key: scope.key,
         label: scope.title,
       })),
-    [projectScopes, threads],
+    [projectScopes, threads, scheduledListing],
   );
   const selectedProjectKey =
     resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
