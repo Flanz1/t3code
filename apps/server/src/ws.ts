@@ -2285,6 +2285,7 @@ export const layerWsRpc = (
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
+                        ...(input.makeCoordinator === true ? { makeCoordinator: true } : {}),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {

@@ -577,3 +577,57 @@ it.effect.each([
       }).pipe(Effect.provide(layerServices));
     }).pipe(Effect.provide(layerDatabase)),
 );
+
+it.effect("keeps a live coordinator but replaces an archived, deleted, or missing one", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-09-04T12:00:00.000Z"));
+    const eventSink = yield* EventSink.EventSinkV2;
+    const service = yield* ProjectService.make;
+    const at = DateTime.makeUnsafe("2026-02-01T00:00:00.000Z");
+    const next = ThreadId.make("thread:next-coordinator");
+    for (const state of ["live", "archived", "deleted", "missing"] as const) {
+      const projectId = ProjectId.make(`project:coordinator-${state}`);
+      const current = ThreadId.make(`thread:coordinator-${state}`);
+      yield* seedProject(projectId);
+      if (state !== "missing") {
+        const created = nativeThreadCreated(projectId, current);
+        yield* eventSink.write({
+          events: [
+            {
+              ...created,
+              payload: {
+                ...created.payload,
+                archivedAt: state === "archived" ? at : null,
+                deletedAt: state === "deleted" ? at : null,
+              },
+            },
+          ],
+        });
+      }
+      yield* service.update({
+        commandId: CommandId.make(`command:current-${state}`),
+        projectId,
+        coordinatorThreadId: current,
+      });
+      const assign = {
+        commandId: CommandId.make(`command:assign-${state}`),
+        projectId,
+        coordinatorThreadId: next,
+        keepLiveCoordinator: true,
+      };
+      assert.equal(
+        (yield* service.update(assign)).coordinatorThreadId,
+        state === "live" ? current : next,
+        state,
+      );
+      if (state === "live") continue;
+      // A retry of the accepted command must not undo a fresh start made since.
+      yield* service.update({
+        commandId: CommandId.make(`command:clear-${state}`),
+        projectId,
+        coordinatorThreadId: null,
+      });
+      assert.isNull((yield* service.update(assign)).coordinatorThreadId);
+    }
+  }).pipe(Effect.provide(layerServices.pipe(Layer.provideMerge(layerDatabase)))),
+);

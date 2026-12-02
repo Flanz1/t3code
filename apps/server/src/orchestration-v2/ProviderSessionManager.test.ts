@@ -6,6 +6,7 @@ import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   EnvironmentId,
+  EventId,
   MessageId,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -61,6 +62,7 @@ import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
@@ -76,9 +78,11 @@ import {
 } from "@t3tools/provider-core/server/failure";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
-const layerTestStores = Layer.merge(EventStore.layer, ProjectionStore.layer).pipe(
-  Layer.provide(layerTestDatabase),
-);
+const layerTestStores = Layer.mergeAll(
+  EventStore.layer,
+  ProjectionStore.layer,
+  ProjectStore.layer,
+).pipe(Layer.provide(layerTestDatabase));
 const layerTestEventSink = EventSink.layer.pipe(
   Layer.provide(Layer.mergeAll(layerTestStores, layerTestDatabase)),
 );
@@ -2948,6 +2952,85 @@ it.effect(
         ),
       );
     }),
+);
+
+it.effect("provider MCP sessions read the current project role and exclude subagents", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const projects = yield* ProjectStore.ProjectStoreV2;
+      const now = yield* DateTime.now;
+      const at = DateTime.formatIso(now);
+      const projectId = ProjectId.make("role-project");
+      const coordinator = ThreadId.make("coordinator");
+      const worker = ThreadId.make("worker");
+      const subagent = ThreadId.make("subagent");
+      const projectEvent = {
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: at,
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+      } as const;
+      yield* projects.apply({
+        ...projectEvent,
+        sequence: 1,
+        eventId: EventId.make("role-project-created"),
+        type: "project.created",
+        payload: {
+          projectId,
+          title: "Role project",
+          workspaceRoot: process.cwd(),
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: at,
+          updatedAt: at,
+        },
+      });
+      for (const threadId of [coordinator, worker, subagent]) {
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({
+              idAllocator,
+              threadId,
+              now,
+              projectId,
+              ...(threadId === subagent ? { delegatedBy: worker } : {}),
+            }),
+          ],
+        });
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+      }
+      const readRole = (threadId: ThreadId) =>
+        sessions.read(threadId).pipe(
+          Effect.flatMap((session) => {
+            assert.isDefined(session);
+            return session!.orchestrationRole ?? Effect.undefined;
+          }),
+        );
+      assert.isUndefined(yield* readRole(worker));
+      yield* projects.apply({
+        ...projectEvent,
+        sequence: 2,
+        eventId: EventId.make("role-project-coordinator"),
+        type: "project.meta-updated",
+        payload: { projectId, coordinatorThreadId: coordinator, updatedAt: at },
+      });
+      assert.equal(yield* readRole(coordinator), "coordinator");
+      assert.equal(yield* readRole(worker), "worker");
+      assert.isUndefined(yield* readRole(subagent));
+    }).pipe(Effect.provide(layerTest({ state })));
+  }),
 );
 
 it.effect("ProviderSessionManagerV2 honors a project browser-access opt-out", () =>
