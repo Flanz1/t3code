@@ -86,8 +86,16 @@ export function scheduleLabel(
     : resolve(msg("{days} at {time} {zone}", { days, time, zone }));
 }
 
+/** The projects a task list or editor covers; any resolved Settings scope is one. */
+export type ScheduledTaskScope = Pick<ResolvedSettingsScope, "kind" | "environmentIds"> & {
+  readonly members: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly id: ProjectId;
+  }>;
+};
+
 export function matchesScheduledTaskScope(
-  scope: ResolvedSettingsScope,
+  scope: ScheduledTaskScope,
   environmentId: EnvironmentId,
   projectId: ProjectId,
 ): boolean {
@@ -466,7 +474,7 @@ export function defaultScheduledTaskProjectId<
     readonly pinnedAt?: string | null | undefined;
     readonly archivedAt?: string | null | undefined;
   },
->(scopedProjects: ReadonlyArray<TProject>, scope: ResolvedSettingsScope): ProjectId | "" {
+>(scopedProjects: ReadonlyArray<TProject>, scope: ScheduledTaskScope): ProjectId | "" {
   const open = scopedProjects.filter((project) => project.archivedAt == null);
   const scopedToProject = scope.kind === "project" || scope.kind === "checkout";
   return (

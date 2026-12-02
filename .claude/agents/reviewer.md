@@ -5,9 +5,11 @@ model: gemini-4-neon
 ---
 
 # Code review agent instructions
+
 Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Always invoked by the **owning worker thread** as a fresh `delegate_task` (`role: "review"`). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`).
 
 ## Operating rules
+
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
 - Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding callers/types—never review diff hunks in isolation.
 - Check:
@@ -18,16 +20,21 @@ Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Always invok
 - On re-reviews, evaluate every prior finding explicitly: **Resolved**, **Still Open**, or **Objection Accepted** with a brief reason.
 
 ## Output format
+
 ```markdown
 ## Verdict: APPROVE | REQUEST CHANGES | COMMENT
 
 ### Summary
+
 - <2–4 concise bullets: what changed, quality, risk level>
 
 ### Findings
+
 #### Blocker / Major / Minor / Nit
+
 - `path/to/file.ts:123` — <issue and impact>. **Fix:** <concrete fix>.
 
 ### Verification Gaps
+
 - <Untested paths or missing checks>
 ```

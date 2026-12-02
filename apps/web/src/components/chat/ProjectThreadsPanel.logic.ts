@@ -16,6 +16,7 @@ export type ProjectThreadShell = Pick<
   | "deletedAt"
   | "settledOverride"
   | "updatedAt"
+  | "scheduledTaskId"
 > &
   Parameters<typeof resolveSidebarRowStatus>[0];
 
@@ -42,12 +43,14 @@ export const entityKey = (environmentId: string, id: string) => `${environmentId
 
 /**
  * The projects' other listed threads, grouped by what they need, newest activity first. Keys
- * are `entityKey(environmentId, id)` since a project group can span environments.
+ * are `entityKey(environmentId, id)` since a project group can span environments. Threads a
+ * scheduled task started (`scheduledTaskId`) or is bound to belong to the Scheduled tab.
  */
 export function groupProjectThreads<T extends ProjectThreadShell>(input: {
   readonly threads: ReadonlyArray<T>;
   readonly projectKeys: ReadonlySet<string>;
   readonly coordinatorThreadKeys: ReadonlySet<string>;
+  readonly boundScheduledThreadKeys: ReadonlySet<string>;
 }): ReadonlyArray<{ readonly group: ProjectThreadGroup; readonly threads: ReadonlyArray<T> }> {
   const byGroup = new Map<ProjectThreadGroup, T[]>(
     PROJECT_THREAD_GROUPS.map((group) => [group, []]),
@@ -56,6 +59,8 @@ export function groupProjectThreads<T extends ProjectThreadShell>(input: {
     if (
       !input.projectKeys.has(entityKey(thread.environmentId, thread.projectId)) ||
       input.coordinatorThreadKeys.has(entityKey(thread.environmentId, thread.id)) ||
+      thread.scheduledTaskId != null ||
+      input.boundScheduledThreadKeys.has(entityKey(thread.environmentId, thread.id)) ||
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||
       !isListedThreadLineage(thread.lineage)

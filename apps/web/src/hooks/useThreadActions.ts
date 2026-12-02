@@ -87,7 +87,7 @@ export class ThreadSettlementUnsupportedError extends Schema.TaggedError<ThreadS
   override get message(): string {
     return m(
       msg(
-        "This environment's server does not support settling yet. Update the server to use Settle.",
+        "This environment's server does not support resolving yet. Update the server to use Resolve.",
       ),
     );
   }
@@ -142,7 +142,7 @@ export class ThreadAutoSettleOptOutUnsupportedError extends Schema.TaggedError<T
   override get message(): string {
     return m(
       msg(
-        "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
+        "This environment's server does not support turning auto-resolve off per thread yet. Update the server to use it.",
       ),
     );
   }
@@ -881,7 +881,7 @@ export function useThreadActions() {
       action: "Settled",
       claim: action,
       undo: () => runUndoPlan(target, undoPlan),
-      failureTitle: m(msg("Failed to undo settle")),
+      failureTitle: m(msg("Failed to undo resolve")),
     });
     return result;
   };

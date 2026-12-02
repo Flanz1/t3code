@@ -179,6 +179,7 @@ it("readThread preserves caller access errors and matches shell status and lates
         instanceId: parentInstanceId,
         model: "gpt-5.4",
       }),
+      launchedBy: { threadId: ThreadId.make("thread:coordinator") },
       pullRequests: [
         pullRequestLink(1, "merged", false),
         pullRequestLink(2, "open", true),
@@ -260,6 +261,7 @@ it("readThread preserves caller access errors and matches shell status and lates
     expect(result.thread.latestRunId).toBe(activeRunId);
     expect(result.thread.activeRunId).toBe(activeRunId);
     expect(result.thread.pinned).toBe(true);
+    expect(result.thread.launchedBy).toEqual({ threadId: ThreadId.make("thread:coordinator") });
     expect(result.thread.blockedOnThreadWait).toBe(true);
     expect(result.thread.pendingBackgroundTasks).toEqual([
       { taskId: "task-subagent", kind: "subagent", childThreadId },

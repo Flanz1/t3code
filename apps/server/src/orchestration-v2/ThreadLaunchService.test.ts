@@ -534,6 +534,35 @@ it.effect(
   },
 );
 
+it.effect(
+  "lists a thread another thread launched as top-level, with its launcher on the shell",
+  () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const coordinator = yield* launches.launch(
+        launchInput({ command: "command:coordinator", thread: "thread:coordinator" }),
+      );
+      const launched = yield* launches.launch({
+        ...launchInput({ command: "command:launched", thread: "thread:launched" }),
+        createdBy: "agent",
+        creationSource: "mcp",
+        launchedBy: { threadId: coordinator.threadId },
+      });
+      const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
+      assert.includeMembers(
+        listed.map((thread) => thread.id),
+        [coordinator.threadId, launched.threadId],
+      );
+      const shell = yield* threads.getThreadShell(launched.threadId);
+      assert.deepEqual(shell?.launchedBy, { threadId: coordinator.threadId });
+      assert.equal(shell?.lineage.parentThreadId, null);
+      assert.isUndefined(shell?.delegatedFrom);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
 it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
@@ -575,6 +604,55 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
       [delegated.threadId, workflowStep.threadId],
     );
   }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("names the scheduled task on the thread each of its runs starts", () => {
+  const harness = makeHarness();
+  const layerScheduledTasks = ScheduledTasks.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        harness.layer,
+        NodeCrypto.layer,
+        Scheduler.layer,
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        ManagedPolicy.layerTest(),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const tasks = yield* ScheduledTasks.ScheduledTaskService;
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const unscheduled = yield* launches.launch(
+      launchInput({ command: "command:unscheduled", thread: "thread:unscheduled" }),
+    );
+    const { task } = yield* tasks.upsert({
+      id: ScheduledTaskId.make("scheduled-task:audit"),
+      title: "Dependency audit",
+      prompt: "Check for dependency updates.",
+      enabled: false,
+      schedule: { type: "interval", everyMs: 3_600_000 },
+      projectId,
+      threadMode: "new_thread",
+      workspaceStrategy: { type: "root" },
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+    });
+
+    const result = yield* tasks.runNow({ id: task.id });
+    assert.isNotNull(result.threadId);
+    const threadId = result.threadId!;
+    // The single-thread read and the shell list build the shell separately.
+    assert.equal((yield* threads.getThreadShell(threadId))?.scheduledTaskId, task.id);
+    const { threads: shells } = yield* threads.getShellSnapshot({
+      threadIds: [threadId, unscheduled.threadId],
+    });
+    assert.equal(shells.find((shell) => shell.id === threadId)?.scheduledTaskId, task.id);
+    assert.isUndefined(shells.find((shell) => shell.id === unscheduled.threadId)?.scheduledTaskId);
+  }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerScheduledTasks)));
 });
 
 it.effect("runs a thread-bound automation on the provider the thread uses now", () => {
