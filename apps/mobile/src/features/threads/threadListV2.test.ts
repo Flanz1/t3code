@@ -25,6 +25,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  ScheduledTaskId,
 } from "@t3tools/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -335,9 +336,9 @@ describe("resolveThreadListV2Status", () => {
 
 describe("threadListV2ShowMoreAccessibilityLabel", () => {
   it.each([
-    [1, "Show 1 more settled thread"],
-    [2, "Show 2 more settled threads"],
-    [26, "Show 25 more settled threads"],
+    [1, "Show 1 more resolved thread"],
+    [2, "Show 2 more resolved threads"],
+    [26, "Show 25 more resolved threads"],
   ])("announces the next page for %i hidden settled threads", (hiddenCount, expected) => {
     expect(threadListV2ShowMoreAccessibilityLabel(hiddenCount)).toBe(expected);
   });
@@ -431,6 +432,56 @@ describe("search lists ranked matches", () => {
       ["mentioned", "card"],
     ]);
     expect([...layout.contentOnlyThreadKeys]).toEqual([matchKey("mentioned")]);
+  });
+});
+
+describe("scheduled runs", () => {
+  const scheduledTaskId = ScheduledTaskId.make("scheduled-task:audit");
+  const threads = [
+    makeThread({ id: ThreadId.make("quiet"), title: "Audit quiet", scheduledTaskId }),
+    makeThread({
+      id: ThreadId.make("settled"),
+      title: "Audit settled",
+      scheduledTaskId,
+      settledOverride: "settled",
+    }),
+    makeThread({
+      id: ThreadId.make("asks"),
+      title: "Audit asks",
+      scheduledTaskId,
+      hasPendingUserInput: true,
+    }),
+    makeThread({ id: ThreadId.make("own"), title: "Own chat" }),
+  ];
+  const ids = (input: { searchQuery?: string; tabless?: boolean }) =>
+    buildThreadListV2Items({
+      threads,
+      environmentId: null,
+      searchQuery: input.searchQuery ?? "",
+      scheduledListing: {
+        boundThreadKeys: new Set(),
+        projectsWithoutScheduledTab: new Set(
+          input.tabless === true ? [`${environmentId}:${threads[0]!.projectId}`] : [],
+        ),
+      },
+      settledShelfExpanded: true,
+      now: NOW,
+    })
+      .items.map((item) => item.thread.id)
+      .toSorted();
+
+  it("lists only runs that need the user, while search finds them all", () => {
+    expect(ids({})).toEqual(["asks", "own"]);
+    expect(ids({ searchQuery: "audit" })).toEqual(["asks", "quiet", "settled"]);
+    expect(
+      getThreadListV2OrderedSection({ threads, section: "active", now: NOW })
+        .map((thread) => thread.id)
+        .toSorted(),
+    ).toEqual(["asks", "own"]);
+  });
+
+  it("keeps listing runs of a project with no Scheduled tab", () => {
+    expect(ids({ tabless: true })).toEqual(["asks", "own", "quiet", "settled"]);
   });
 });
 

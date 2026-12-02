@@ -313,7 +313,7 @@ export function ThreadRowStatus(props: {
 }
 
 const CARD_MENU_ACTIONS: MenuAction[] = [
-  { id: "settle", title: msg("Settle", { $context: "verb, thread action" }), image: "checkmark" },
+  { id: "settle", title: msg("Resolve", { $context: "verb, thread action" }), image: "checkmark" },
   {
     id: "delete",
     title: msg("Delete", { $context: "verb, thread action" }),
@@ -325,7 +325,7 @@ const CARD_MENU_ACTIONS: MenuAction[] = [
 const SLIM_MENU_ACTIONS: MenuAction[] = [
   {
     id: "unsettle",
-    title: msg("Un-settle", { $context: "verb, thread action" }),
+    title: msg("Un-resolve", { $context: "verb, thread action" }),
     image: "arrow.uturn.backward",
   },
   {
@@ -468,10 +468,10 @@ const SHELF_COPY = {
     expand: msg("Expands the snoozed threads."),
   },
   settled: {
-    label: msg("Settled", { $context: "thread list section" }),
-    count: msg("{count, plural, one {{count} settled thread} other {{count} settled threads}}"),
-    collapse: msg("Collapses the settled threads."),
-    expand: msg("Expands the settled threads."),
+    label: msg("Resolved", { $context: "thread list section" }),
+    count: msg("{count, plural, one {{count} resolved thread} other {{count} resolved threads}}"),
+    collapse: msg("Collapses the resolved threads."),
+    expand: msg("Expands the resolved threads."),
   },
 } as const;
 
@@ -531,7 +531,7 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
       : props.state === "failed"
         ? gt("Could not load older threads. Retry")
         : gt(
-            "{count, plural, one {Show more ({count} settled hidden)} other {Show more ({count} settled hidden)}}",
+            "{count, plural, one {Show more ({count} resolved hidden)} other {Show more ({count} resolved hidden)}}",
             { count: props.hiddenCount },
           );
   return (
@@ -1174,7 +1174,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [
             {
               id: "auto-settle",
-              title: gt("Auto-settle behavior"),
+              title: gt("Auto-resolve behavior"),
               image: "timer",
               subactions: [
                 {
@@ -1472,19 +1472,19 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     }
     return swipeActions.primary === "unsettle"
       ? {
-          accessibilityLabel: gt("Un-settle {title}", { title: thread.title }),
+          accessibilityLabel: gt("Un-resolve {title}", { title: thread.title }),
           icon: "arrow.uturn.backward" as const,
-          label: gt("Un-settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to un-settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for un-settle and snooze actions."),
+          label: gt("Un-resolve", { $context: "verb, thread action" }),
+          swipeHint: gt("Opens the thread. Swipe left to un-resolve."),
+          swipeSnoozeHint: gt("Opens the thread. Swipe left for un-resolve and snooze actions."),
           onPress: handleUnsettle,
         }
       : {
-          accessibilityLabel: gt("Settle {title}", { title: thread.title }),
+          accessibilityLabel: gt("Resolve {title}", { title: thread.title }),
           icon: "checkmark" as const,
-          label: gt("Settle", { $context: "verb, thread action" }),
-          swipeHint: gt("Opens the thread. Swipe left to settle."),
-          swipeSnoozeHint: gt("Opens the thread. Swipe left for settle and snooze actions."),
+          label: gt("Resolve", { $context: "verb, thread action" }),
+          swipeHint: gt("Opens the thread. Swipe left to resolve."),
+          swipeSnoozeHint: gt("Opens the thread. Swipe left for resolve and snooze actions."),
           onPress: handleSettle,
         };
   }, [

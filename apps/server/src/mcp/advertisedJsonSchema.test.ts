@@ -82,6 +82,13 @@ const optionObjectMap = {
   additionalProperties: { anyOf: [{ type: "string" }, { type: "boolean" }] },
 };
 
+it("advertises when thread launch requires modelSelection", () => {
+  const tool = ProjectToolkit.tools.t3_thread_launch;
+  expect(advertisedOptions(tool, ["modelSelection"])).toMatchObject({
+    description: expect.stringContaining("Required for new local launches from a thread."),
+  });
+});
+
 it("advertises target.options and modelSelection.options as an object map, not an array-or-object union", () => {
   const delegate = advertisedOptions(OrchestratorToolkit.tools.delegate_task, [
     "target",

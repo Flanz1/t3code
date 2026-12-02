@@ -26,6 +26,21 @@ export function composerDraftContentChanged(
   );
 }
 
+/**
+ * What the client still owes a coordinator draft once its first turn starts. A server that knows
+ * `makeCoordinator` has already saved the coordinator; an older one leaves it to the client.
+ */
+export function coordinatorStartFollowUp(input: {
+  readonly makeCoordinator: boolean;
+  readonly startResult: object;
+  readonly projectHasCoordinator: boolean;
+}): "none" | "update-project" | "warn" {
+  if (!input.makeCoordinator) return "none";
+  const outcome = "coordinator" in input.startResult ? input.startResult.coordinator : undefined;
+  if (outcome === undefined) return input.projectHasCoordinator ? "none" : "update-project";
+  return outcome === "failed" ? "warn" : "none";
+}
+
 /** Attached threads the prompt still links to; replacing linked text leaves stale records. */
 export function referencedThreadContexts(draft: {
   readonly prompt: string;

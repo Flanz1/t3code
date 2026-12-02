@@ -7,7 +7,8 @@ import * as DateTime from "effect/DateTime";
 
 import type { ThreadStructure } from "./models.ts";
 
-export type ThreadRelationshipKind = "parent" | "fork" | "subagent" | "transfer";
+/** `launch`: an agent started the target as its own top-level thread with `t3_thread_launch`. */
+export type ThreadRelationshipKind = "parent" | "fork" | "subagent" | "transfer" | "launch";
 
 export interface ThreadRelationshipNode {
   readonly threadId: ThreadId;
@@ -87,6 +88,16 @@ export function deriveThreadRelationshipGraph(input: {
       ? [...threads, { ...selectedThread, activityRunStatus: null, status: null }]
       : threads;
   for (const thread of lineageThreads) {
+    if (thread.launchedBy != null) {
+      addEdge({
+        sourceThreadId: thread.launchedBy.threadId,
+        targetThreadId: thread.id,
+        kind: "launch",
+        status:
+          thread.activityRunStatus ??
+          (thread.settledOverride === "settled" ? "settled" : thread.status),
+      });
+    }
     const parentThreadId =
       thread.forkedFrom?.type === "run"
         ? thread.forkedFrom.threadId
@@ -128,6 +139,22 @@ export function deriveThreadRelationshipGraph(input: {
   }
 
   return { nodes, edges: [...edgesByKey.values()] };
+}
+
+/** How many of each thread's subagents are working, counted from the shells that list them. */
+export function workingSubagentCounts(
+  threads: ReadonlyArray<
+    Pick<OrchestrationV2ThreadShell, "lineage" | "activityRunStatus" | "status">
+  >,
+): ReadonlyMap<ThreadId, number> {
+  const counts = new Map<ThreadId, number>();
+  for (const thread of threads) {
+    const parentThreadId = thread.lineage.parentThreadId;
+    if (thread.lineage.relationshipToParent !== "subagent" || parentThreadId === null) continue;
+    if (thread.activityRunStatus == null && thread.status !== "queued") continue;
+    counts.set(parentThreadId, (counts.get(parentThreadId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 export function immediateThreadRelationships(

@@ -875,6 +875,12 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       }),
     );
     assert.notEqual(clearedKey, initialKey);
+
+    const withRole = (role?: "coordinator" | "worker") =>
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, undefined, role);
+    assert.equal(withRole(), initialKey);
+    assert.notEqual(withRole("coordinator"), withRole());
+    assert.notEqual(withRole("worker"), withRole("coordinator"));
   });
 
   it("matches the read-only allowlist to the orchestrator toolkit annotations", () => {
@@ -1013,6 +1019,9 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   const options = (input: {
     readonly mcp: boolean;
     readonly deviceToolsAvailable: boolean;
+    readonly orchestrationRole?: Parameters<
+      typeof ClaudeAdapterV2.makeClaudeQueryOptions
+    >[0]["orchestrationRole"];
     readonly agentFeedback?: "off" | "on-request" | "auto";
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
@@ -1027,11 +1036,22 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
       deviceToolsAvailable: input.deviceToolsAvailable,
+      orchestrationRole: input.orchestrationRole,
       agentFeedback: input.agentFeedback ?? "off",
       environment: {},
     });
   const append = (input: Parameters<typeof options>[0]) =>
     (options(input).systemPrompt as { readonly append?: string }).append ?? "";
+
+  it.each([
+    ["coordinator", "## T3 Code Coordinator"],
+    ["worker", "## T3 Code Worker thread"],
+  ] as const)("gives a %s its role instructions only with T3 MCP", (orchestrationRole, heading) => {
+    const input = { mcp: true, deviceToolsAvailable: false };
+    assert.include(append({ ...input, orchestrationRole }), heading);
+    assert.notInclude(append(input), heading);
+    assert.notInclude(append({ ...input, mcp: false, orchestrationRole }), heading);
+  });
 
   it("gives a session with device access the device block and the ToolSearch line to load it", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });

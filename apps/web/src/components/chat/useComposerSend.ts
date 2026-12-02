@@ -109,6 +109,7 @@ import { environmentPresentations } from "../../state/presentation";
 import {
   approvalRedirectNotice,
   composerDraftContentChanged,
+  coordinatorStartFollowUp,
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
@@ -1590,6 +1591,15 @@ export function useComposerSend(input: ComposerSendInput) {
     let backgroundDraftOpened = false;
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
+      const coordinatedProject = sentDraftThreadRef
+        ? peekCoordinatorDraftProject(sentDraftThreadRef)
+        : null;
+      // The draft may have moved to another project since it was marked.
+      const makeCoordinator =
+        isLocalDraftThread &&
+        coordinatedProject !== null &&
+        activeProject.environmentId === coordinatedProject.environmentId &&
+        activeProject.id === coordinatedProject.projectId;
       const bootstrap =
         isLocalDraftThread || baseBranchForWorktree
           ? {
@@ -1607,6 +1617,7 @@ export function useComposerSend(input: ComposerSendInput) {
                     },
                   }
                 : {}),
+              ...(makeCoordinator ? { makeCoordinator: true } : {}),
               ...(baseBranchForWorktree
                 ? {
                     prepareWorktree: {
@@ -1685,18 +1696,20 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
-        const coordinatedProject = sentDraftThreadRef
-          ? peekCoordinatorDraftProject(sentDraftThreadRef)
-          : null;
         if (sentDraftThreadRef && coordinatedProject) {
-          // The draft may have moved to another project, or the project gained a coordinator since.
-          if (
-            activeProject?.environmentId !== coordinatedProject.environmentId ||
-            activeProject.id !== coordinatedProject.projectId ||
-            activeProject.coordinatorThreadId != null
-          ) {
-            clearCoordinatorDraft(sentDraftThreadRef);
-          } else {
+          const followUp = coordinatorStartFollowUp({
+            makeCoordinator,
+            startResult: startResult.value,
+            projectHasCoordinator: activeProject.coordinatorThreadId != null,
+          });
+          const warnNotCoordinator = () =>
+            toastManager.add(
+              stackedThreadToast({
+                type: "warning",
+                title: m(msg("Could not make this thread the project's coordinator")),
+              }),
+            );
+          if (followUp === "update-project") {
             void updateProject({
               environmentId: coordinatedProject.environmentId,
               input: {
@@ -1706,14 +1719,11 @@ export function useComposerSend(input: ComposerSendInput) {
             }).then((result) => {
               // The draft is now a thread and never sends as a draft again, so the mark goes either way.
               clearCoordinatorDraft(sentDraftThreadRef);
-              if (result._tag === "Success") return;
-              toastManager.add(
-                stackedThreadToast({
-                  type: "warning",
-                  title: m(msg("Could not make this thread the project's coordinator")),
-                }),
-              );
+              if (result._tag !== "Success") warnNotCoordinator();
             });
+          } else {
+            clearCoordinatorDraft(sentDraftThreadRef);
+            if (followUp === "warn") warnNotCoordinator();
           }
         }
         if (isSkillReloadCommand(trimmed)) {

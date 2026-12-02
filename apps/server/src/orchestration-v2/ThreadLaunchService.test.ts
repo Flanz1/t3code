@@ -22,6 +22,7 @@ import {
   GitCommandError,
   MessageId,
   RunId,
+  type Project,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -165,6 +166,8 @@ interface HarnessOptions {
     command: Parameters<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>[0],
     dispatch: ThreadManagement.ThreadManagementService["Service"]["dispatch"],
   ) => ReturnType<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>;
+  readonly updateProject?: ProjectService.ProjectService["Service"]["update"];
+  readonly getProject?: () => Project;
   readonly isGitRepository?: CheckpointStore.CheckpointStore["Service"]["isGitRepository"];
 }
 
@@ -222,13 +225,13 @@ function makeHarness(options: HarnessOptions = {}) {
     Layer.succeed(ProjectService.ProjectService, {
       create: () => Effect.die("unused"),
       bootstrap: () => Effect.die("unused"),
-      update: () => Effect.die("unused"),
+      update: options.updateProject ?? (() => Effect.die("unused")),
       delete: () => Effect.die("unused"),
       listPage: () => Effect.die("unused"),
       getById: (id) =>
         Effect.succeed(
           id === projectId
-            ? Option.some(project)
+            ? Option.some(options.getProject?.() ?? project)
             : id === otherProjectId
               ? Option.some(otherProject)
               : Option.none(),
@@ -534,6 +537,35 @@ it.effect(
   },
 );
 
+it.effect(
+  "lists a thread another thread launched as top-level, with its launcher on the shell",
+  () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const coordinator = yield* launches.launch(
+        launchInput({ command: "command:coordinator", thread: "thread:coordinator" }),
+      );
+      const launched = yield* launches.launch({
+        ...launchInput({ command: "command:launched", thread: "thread:launched" }),
+        createdBy: "agent",
+        creationSource: "mcp",
+        launchedBy: { threadId: coordinator.threadId },
+      });
+      const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
+      assert.includeMembers(
+        listed.map((thread) => thread.id),
+        [coordinator.threadId, launched.threadId],
+      );
+      const shell = yield* threads.getThreadShell(launched.threadId);
+      assert.deepEqual(shell?.launchedBy, { threadId: coordinator.threadId });
+      assert.equal(shell?.lineage.parentThreadId, null);
+      assert.isUndefined(shell?.delegatedFrom);
+    }).pipe(Effect.provide(harness.layer));
+  },
+);
+
 it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
@@ -575,6 +607,55 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
       [delegated.threadId, workflowStep.threadId],
     );
   }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("names the scheduled task on the thread each of its runs starts", () => {
+  const harness = makeHarness();
+  const layerScheduledTasks = ScheduledTasks.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        harness.layer,
+        NodeCrypto.layer,
+        Scheduler.layer,
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        ManagedPolicy.layerTest(),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const tasks = yield* ScheduledTasks.ScheduledTaskService;
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const unscheduled = yield* launches.launch(
+      launchInput({ command: "command:unscheduled", thread: "thread:unscheduled" }),
+    );
+    const { task } = yield* tasks.upsert({
+      id: ScheduledTaskId.make("scheduled-task:audit"),
+      title: "Dependency audit",
+      prompt: "Check for dependency updates.",
+      enabled: false,
+      schedule: { type: "interval", everyMs: 3_600_000 },
+      projectId,
+      threadMode: "new_thread",
+      workspaceStrategy: { type: "root" },
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+    });
+
+    const result = yield* tasks.runNow({ id: task.id });
+    assert.isNotNull(result.threadId);
+    const threadId = result.threadId!;
+    // The single-thread read and the shell list build the shell separately.
+    assert.equal((yield* threads.getThreadShell(threadId))?.scheduledTaskId, task.id);
+    const { threads: shells } = yield* threads.getShellSnapshot({
+      threadIds: [threadId, unscheduled.threadId],
+    });
+    assert.equal(shells.find((shell) => shell.id === threadId)?.scheduledTaskId, task.id);
+    assert.isUndefined(shells.find((shell) => shell.id === unscheduled.threadId)?.scheduledTaskId);
+  }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerScheduledTasks)));
 });
 
 it.effect("runs a thread-bound automation on the provider the thread uses now", () => {
@@ -4608,4 +4689,157 @@ it.effect("replays an accepted send after the project disables the instance", ()
       assert.fail(`expected ThreadManagementProviderInstanceDisabledError, got ${fresh._tag}`);
     }
   }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
+});
+
+function coordinatorHarness(options: { readonly existing?: ThreadId } = {}) {
+  let coordinatorThreadId: ThreadId | null = options.existing ?? null;
+  const log: string[] = [];
+  const released = Deferred.makeUnsafe<void>();
+  const updates: ProjectService.ProjectUpdateInput[] = [];
+  const getProject = () => ({ ...project, coordinatorThreadId });
+  let saveFails = false;
+  const harness = makeHarness({
+    getProject,
+    updateProject: (input) =>
+      Effect.suspend(() => {
+        updates.push(input);
+        if (saveFails) return Effect.die("SQLITE_FULL: database or disk is full");
+        if (coordinatorThreadId === null) {
+          coordinatorThreadId = input.coordinatorThreadId ?? null;
+          log.push("coordinator saved");
+        }
+        return Effect.succeed(getProject());
+      }),
+    dispatch: (command, dispatch) => {
+      log.push(command.type);
+      return dispatch(command).pipe(
+        Effect.tap(() =>
+          command.type === "prepared-run.release"
+            ? Deferred.succeed(released, undefined)
+            : Effect.void,
+        ),
+      );
+    },
+  });
+  return {
+    harness,
+    log,
+    released,
+    updates,
+    coordinator: () => coordinatorThreadId,
+    setCoordinator: (threadId: ThreadId | null) => {
+      coordinatorThreadId = threadId;
+    },
+    failSaves: () => {
+      saveFails = true;
+    },
+  };
+}
+
+const coordinatorLaunch = {
+  ...launchInput({
+    command: "command:coordinator",
+    thread: "thread:coordinator",
+    message: "Coordinate",
+  }),
+  makeCoordinator: true,
+};
+
+it.effect("saves a new coordinator before its first run can start", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const result = yield* launches.launch(coordinatorLaunch);
+    yield* Deferred.await(test.released);
+    assert.equal(result.coordinator, "assigned");
+    assert.equal(test.coordinator(), coordinatorLaunch.threadId);
+    assert.deepEqual(
+      test.log.filter((entry) =>
+        ["thread.create", "coordinator saved", "prepared-run.release"].includes(entry),
+      ),
+      ["thread.create", "coordinator saved", "prepared-run.release"],
+    );
+    assert.isTrue(test.updates[0]?.keepLiveCoordinator);
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("launches an ordinary thread when the project keeps its coordinator", () => {
+  const existing = ThreadId.make("thread:live-coordinator");
+  const test = coordinatorHarness({ existing });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const result = yield* launches.launch(coordinatorLaunch);
+    yield* Deferred.await(test.released);
+    assert.equal(result.coordinator, "not-assigned");
+    assert.equal(test.coordinator(), existing);
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("a replayed launch does not undo a later coordinator change", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    yield* launches.launch(coordinatorLaunch);
+    yield* Deferred.await(test.released);
+    assert.equal((yield* launches.launch(coordinatorLaunch)).coordinator, "assigned");
+    test.setCoordinator(null);
+    const replayed = yield* launches.launch(coordinatorLaunch);
+    assert.isTrue(replayed.resumed);
+    assert.equal(replayed.coordinator, "not-assigned");
+    assert.isNull(test.coordinator());
+    assert.lengthOf(test.updates, 1);
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("a launch whose thread cannot be created leaves the coordinator unset", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    yield* launches.launch(
+      launchInput({ command: "command:taken", thread: coordinatorLaunch.threadId }),
+    );
+    const failure = yield* launches.launch(coordinatorLaunch).pipe(Effect.flip);
+    assert.equal(failure._tag, "ThreadLaunchError");
+    assert.isNull(test.coordinator());
+    assert.lengthOf(test.updates, 0);
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("still starts the run and reports it when the coordinator cannot be saved", () => {
+  const test = coordinatorHarness();
+  test.failSaves();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const result = yield* launches.launch(coordinatorLaunch);
+    yield* Deferred.await(test.released);
+    assert.equal(result.coordinator, "failed");
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("does not touch the coordinator of a launch that did not ask for it", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const result = yield* launches.launch({ ...coordinatorLaunch, makeCoordinator: false });
+    assert.isUndefined(result.coordinator);
+    assert.lengthOf(test.updates, 0);
+  }).pipe(Effect.provide(test.harness.layer));
+});
+
+it.effect("a coordinator launch keeps who launched it and its scheduled task", () => {
+  const test = coordinatorHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const launchedBy = { threadId: ThreadId.make("thread:launcher") };
+    const scheduledTaskId = ScheduledTaskId.make("scheduled-task:coordinator");
+    const { projection, coordinator } = yield* launches.launch({
+      ...coordinatorLaunch,
+      launchedBy,
+      initialMessage: { text: "Coordinate", attachments: [], scheduledTaskId },
+    });
+    assert.equal(coordinator, "assigned");
+    assert.deepEqual(projection.thread.launchedBy, launchedBy);
+    assert.equal(projection.thread.scheduledTaskId, scheduledTaskId);
+    assert.equal(projection.messages[0]?.scheduledTaskId, scheduledTaskId);
+  }).pipe(Effect.provide(test.harness.layer));
 });

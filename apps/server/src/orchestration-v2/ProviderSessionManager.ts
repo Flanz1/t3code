@@ -55,6 +55,8 @@ import {
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectStore from "./ProjectStore.ts";
+import type { T3OrchestrationRole } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
@@ -493,6 +495,7 @@ export const layerWithOptions = (
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
+      const projects = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
@@ -719,10 +722,26 @@ export const layerWithOptions = (
                 if (Option.getOrElse(backgroundWait, () => false)) {
                   capabilities.add("background-wait");
                 }
-                const subagent = yield* projectionStore.getThread(threadId).pipe(
-                  Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
-                  Effect.orElseSucceed(() => false),
+                const thread = yield* projectionStore.getThread(threadId).pipe(Effect.option);
+                const subagent = Option.exists(
+                  thread,
+                  (row) => row.lineage.relationshipToParent === "subagent",
                 );
+                const orchestrationRole =
+                  !subagent && Option.isSome(thread) && Option.isSome(projects)
+                    ? projects.value.getShell(thread.value.projectId).pipe(
+                        Effect.map((project): T3OrchestrationRole | undefined => {
+                          const coordinatorThreadId =
+                            Option.getOrUndefined(project)?.coordinatorThreadId;
+                          return coordinatorThreadId == null
+                            ? undefined
+                            : coordinatorThreadId === threadId
+                              ? "coordinator"
+                              : "worker";
+                        }),
+                        Effect.orElseSucceed(() => undefined),
+                      )
+                    : Effect.undefined;
                 const existing = yield* mcpSessions.read(threadId);
                 if (existing !== undefined) {
                   // Reserve before async validation so release cannot revoke between validation and reservation.
@@ -752,7 +771,7 @@ export const layerWithOptions = (
                   ) {
                     // The credential stays; the user's tools are re-read on
                     // every prepare so a reopened process picks up an edit.
-                    yield* mcpSessions.set({ ...existing, tools });
+                    yield* mcpSessions.set({ ...existing, tools, orchestrationRole });
                     return { mcpCredentialId: existing.providerSessionId, issued: false };
                   }
                   dropMcpCredentialReservation(threadId, existing.providerSessionId);
@@ -768,6 +787,7 @@ export const layerWithOptions = (
                 yield* mcpSessions.set({
                   ...credential.config,
                   tools,
+                  orchestrationRole,
                   hasPendingWake: projectionStore
                     .getThreadRecords(threadId, ["runs", "subagents"])
                     .pipe(

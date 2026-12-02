@@ -10,6 +10,7 @@ import {
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2DelegatedFrom,
+  type OrchestrationV2LaunchedBy,
   type OrchestrationV2WorkflowOrigin,
   type OrchestrationV2LinkOrigin,
   type OrchestrationV2ProviderThreadNativeMetadata,
@@ -117,6 +118,8 @@ export interface ThreadLaunchInput {
   readonly toolOverrides?: ThreadToolOverrides;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
+  /** Make the thread its project's coordinator unless the project has a live one. */
+  readonly makeCoordinator?: boolean;
   readonly importedNativeThread?: {
     readonly ref: {
       readonly driver: ProviderDriverKind;
@@ -131,6 +134,8 @@ export interface ThreadLaunchInput {
   readonly linkOrigin?: OrchestrationV2LinkOrigin;
   /** The parent there, when that environment's agent delegated this as a task. */
   readonly delegatedFrom?: OrchestrationV2DelegatedFrom;
+  /** The thread here whose agent launched this one. */
+  readonly launchedBy?: OrchestrationV2LaunchedBy;
   /** The workflow run this thread is an agent step of. */
   readonly workflowRun?: OrchestrationV2WorkflowOrigin;
 }
@@ -156,6 +161,8 @@ export interface ThreadLaunchResult {
   /** The launch's last write (the initial message, else the thread claim) was accepted before this call. */
   readonly resumed: boolean;
   readonly sequence?: number;
+  /** Set when the launch asked for `makeCoordinator`. */
+  readonly coordinator?: "assigned" | "not-assigned" | "failed";
 }
 
 export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
@@ -1458,6 +1465,45 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const assignCoordinator = Effect.fn("ThreadLaunchService.assignCoordinator")(
+    function* (input: ThreadLaunchInput, threadId: ThreadId, replayed: boolean) {
+      if (replayed) {
+        // A retry after the run started must not undo a coordinator change made since.
+        const { thread, runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+        if (
+          thread.archivedAt !== null ||
+          thread.deletedAt !== null ||
+          runs.some((run) => run.status !== "preparing")
+        ) {
+          const project = yield* projects.getById(input.projectId);
+          return Option.getOrUndefined(project)?.coordinatorThreadId === threadId
+            ? ("assigned" as const)
+            : ("not-assigned" as const);
+        }
+      }
+      const project = yield* projects.update({
+        commandId: CommandId.make(`${input.commandId}:coordinator`),
+        projectId: input.projectId,
+        coordinatorThreadId: threadId,
+        keepLiveCoordinator: true,
+      });
+      return project.coordinatorThreadId === threadId
+        ? ("assigned" as const)
+        : ("not-assigned" as const);
+    },
+    // The thread and its preparing run are already committed; failing here would strand them.
+    (effect, input, threadId) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not make the launched thread its project's coordinator", {
+            projectId: input.projectId,
+            threadId,
+            cause,
+          }).pipe(Effect.as("failed" as const)),
+        ),
+      ),
+  );
+
   const launch: ThreadLaunchService["Service"]["launch"] = Effect.fn("ThreadLaunchService.launch")(
     function* (request) {
       // Scratch has no Git repository. Normalize before folder allocation so
@@ -1603,6 +1649,7 @@ const make = Effect.gen(function* () {
                 ...(input.delegatedFrom === undefined
                   ? {}
                   : { delegatedFrom: input.delegatedFrom }),
+                ...(input.launchedBy === undefined ? {} : { launchedBy: input.launchedBy }),
                 ...(input.workflowRun === undefined ? {} : { workflowRun: input.workflowRun }),
                 createdBy: input.createdBy,
                 creationSource: input.creationSource,
@@ -1628,6 +1675,16 @@ const make = Effect.gen(function* () {
         if (committedThread?.projectId !== input.projectId) {
           return yield* mapError(input, "resolve-project", threadId)("Project identity changed.");
         }
+        // Saved once the thread exists and before preparation is scheduled, which is what starts
+        // the first run: that run must never see the previous coordinator.
+        const coordinator =
+          input.makeCoordinator === true
+            ? yield* assignCoordinator(
+                input,
+                threadId,
+                Option.isSome(launchReceipt) || claimed.replayed === true,
+              )
+            : undefined;
         let runId: RunId | null = null;
         let messageSequence: number | undefined;
         let messageWasAlreadyAccepted = false;
@@ -1768,6 +1825,7 @@ const make = Effect.gen(function* () {
               ? Option.isSome(launchReceipt) || claimed.replayed === true
               : messageWasAlreadyAccepted,
           ...(messageSequence === undefined ? {} : { sequence: messageSequence }),
+          ...(coordinator === undefined ? {} : { coordinator }),
         };
       });
     },

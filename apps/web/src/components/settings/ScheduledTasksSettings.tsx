@@ -79,6 +79,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
+import { scheduledTasksListAtom } from "../../state/scheduledTasks";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -104,6 +105,7 @@ import {
   webhookDeliveryLabel,
   defaultScheduledTaskProjectId,
   matchesScheduledTaskScope,
+  type ScheduledTaskScope,
   scheduleFromDraft,
   scheduleLabel,
   scheduledTaskDefaultModel,
@@ -383,14 +385,14 @@ function deliveryOutcomeVariant(outcome: string) {
   return "outline";
 }
 
-const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string> = {
+export const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string> = {
   never: msg("Never run"),
   running: msg("Running", { $context: "scheduled task run status" }),
   succeeded: msg("Succeeded"),
   failed: msg("Failed", { $context: "scheduled task run status" }),
 };
 
-function statusVariant(status: ScheduledTask["lastRunStatus"]) {
+export function scheduledTaskStatusVariant(status: ScheduledTask["lastRunStatus"]) {
   if (status === "failed") return "error";
   if (status === "succeeded") return "success";
   if (status === "running") return "info";
@@ -523,6 +525,8 @@ export function ScheduledTasksSettings(target: {
       {editor ? (
         <ScheduledTaskEditorDialog
           key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
+          scope={scope}
+          connectedEnvironments={connectedEnvironments}
           initialEnvironmentId={editor.environmentId}
           task={editor.task}
           onClose={closeEditor}
@@ -532,13 +536,9 @@ export function ScheduledTasksSettings(target: {
   );
 }
 
-const scheduledTaskCreatePermissionsAtom = environmentAtomList(
+export const scheduledTaskCreatePermissionsAtom = environmentAtomList(
   "web-scheduled-task-create-permissions",
   serverEnvironment.upsertScheduledTask.permissionAtom,
-);
-
-const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (environmentId) =>
-  serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
 );
 
 function ScheduledTaskEnvironmentList({
@@ -776,7 +776,7 @@ function ScheduledTaskEnvironmentSection({
 
 const SKELETON_ROWS = [0, 1] as const;
 
-function ScheduledTaskRowsSkeleton() {
+export function ScheduledTaskRowsSkeleton() {
   const gt = useGT();
   return (
     <div
@@ -805,24 +805,20 @@ function ScheduledTaskRowsSkeleton() {
   );
 }
 
-function ScheduledTaskRow({
+/** The switch and actions menu every list of scheduled tasks offers. */
+export function ScheduledTaskControls({
   environmentId,
   task,
-  timeZone,
   onEdit,
 }: {
   readonly environmentId: EnvironmentId;
   readonly task: ScheduledTask;
-  readonly timeZone: string | undefined;
   readonly onEdit: () => void;
 }) {
-  const messages = useMessages();
-  const locale = useLocale();
   const gt = useGT();
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
@@ -863,6 +859,77 @@ function ScheduledTaskRow({
     }
   };
   return (
+    <div className="flex items-center gap-2">
+      <Switch
+        checked={task.enabled}
+        disabled={busy || !canOperate}
+        aria-label={gt("Enable {title}", { title: task.title })}
+        onCheckedChange={() => void act("toggle")}
+      />
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={busy || !canOperate}
+              aria-label={gt("Actions for {title}", { title: task.title })}
+            />
+          }
+        >
+          <MoreHorizontalIcon className="size-4" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={onEdit}>
+            <PencilIcon />
+            <T>Edit</T>
+          </MenuItem>
+          {isWebhook ? (
+            <MenuItem onClick={() => setDeliveriesOpen(true)}>
+              <InboxIcon />
+              <T>Deliveries</T>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={() => void act("run")}>
+              <PlayIcon />
+              <T>Run now</T>
+            </MenuItem>
+          )}
+          <MenuSeparator />
+          <MenuItem onClick={() => void act("delete")}>
+            <Trash2Icon />
+            <T context="verb, delete the scheduled task">Delete</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+      {deliveriesOpen ? (
+        <WebhookDeliveriesDialog
+          environmentId={environmentId}
+          task={task}
+          onClose={() => setDeliveriesOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ScheduledTaskRow({
+  environmentId,
+  task,
+  timeZone,
+  onEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask;
+  readonly timeZone: string | undefined;
+  readonly onEdit: () => void;
+}) {
+  const messages = useMessages();
+  const locale = useLocale();
+  const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const isWebhook = task.schedule.type === "webhook";
+  return (
     <SettingsRow
       title={task.title}
       description={<span className="line-clamp-2">{task.prompt}</span>}
@@ -893,7 +960,7 @@ function ScheduledTaskRow({
             )}
           </span>
           {task.lastRunStatus !== "never" ? (
-            <Badge variant={statusVariant(task.lastRunStatus)}>
+            <Badge variant={scheduledTaskStatusVariant(task.lastRunStatus)}>
               {messages(RUN_STATUS_LABELS[task.lastRunStatus])}
             </Badge>
           ) : null}
@@ -903,59 +970,7 @@ function ScheduledTaskRow({
           {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
         </div>
       }
-      control={
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={task.enabled}
-            disabled={busy || !canOperate}
-            aria-label={gt("Enable {title}", { title: task.title })}
-            onCheckedChange={() => void act("toggle")}
-          />
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={busy || !canOperate}
-                  aria-label={gt("Actions for {title}", { title: task.title })}
-                />
-              }
-            >
-              <MoreHorizontalIcon className="size-4" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={onEdit}>
-                <PencilIcon />
-                <T>Edit</T>
-              </MenuItem>
-              {isWebhook ? (
-                <MenuItem onClick={() => setDeliveriesOpen(true)}>
-                  <InboxIcon />
-                  <T>Deliveries</T>
-                </MenuItem>
-              ) : (
-                <MenuItem onClick={() => void act("run")}>
-                  <PlayIcon />
-                  <T>Run now</T>
-                </MenuItem>
-              )}
-              <MenuSeparator />
-              <MenuItem onClick={() => void act("delete")}>
-                <Trash2Icon />
-                <T context="verb, delete the scheduled task">Delete</T>
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-          {deliveriesOpen ? (
-            <WebhookDeliveriesDialog
-              environmentId={environmentId}
-              task={task}
-              onClose={() => setDeliveriesOpen(false)}
-            />
-          ) : null}
-        </div>
-      }
+      control={<ScheduledTaskControls environmentId={environmentId} task={task} onEdit={onEdit} />}
     />
   );
 }
@@ -1284,15 +1299,20 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
   );
 }
 
-function ScheduledTaskEditorDialog({
-  initialEnvironmentId,
-  task,
-  onClose,
-}: {
+interface ScheduledTaskEditorTarget {
+  /** The projects the editor offers. */
+  readonly scope: ScheduledTaskScope;
+  readonly connectedEnvironments: ReadonlyArray<EnvironmentPresentation>;
   readonly initialEnvironmentId: EnvironmentId;
+  /** A new task's preselected project on the initial environment. */
+  readonly initialProjectId?: ProjectId | undefined;
   readonly task: ScheduledTask | null;
-  readonly onClose: () => void;
-}) {
+}
+
+export function ScheduledTaskEditorDialog({
+  onClose,
+  ...target
+}: ScheduledTaskEditorTarget & { readonly onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   return (
     <Dialog
@@ -1306,8 +1326,7 @@ function ScheduledTaskEditorDialog({
       {/* The form owns the draft so a keystroke re-renders it, not the dialog chrome. */}
       <DialogPopup className="max-w-xl">
         <ScheduledTaskEditorForm
-          initialEnvironmentId={initialEnvironmentId}
-          task={task}
+          {...target}
           saving={saving}
           onSavingChange={setSaving}
           onClose={onClose}
@@ -1492,14 +1511,15 @@ function ScheduledTaskDestination({
 }
 
 function ScheduledTaskEditorForm({
+  scope,
+  connectedEnvironments,
   initialEnvironmentId,
+  initialProjectId,
   task,
   saving,
   onSavingChange: setSaving,
   onClose,
-}: {
-  readonly initialEnvironmentId: EnvironmentId;
-  readonly task: ScheduledTask | null;
+}: ScheduledTaskEditorTarget & {
   readonly saving: boolean;
   readonly onSavingChange: (saving: boolean) => void;
   readonly onClose: () => void;
@@ -1507,7 +1527,6 @@ function ScheduledTaskEditorForm({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
-  const { scope, connectedEnvironments } = useSettingsScope();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
   const environment = useEnvironment(environmentId);
   // Older servers reject one-time schedules, so offer Once only where it can save.
@@ -1547,7 +1566,7 @@ function ScheduledTaskEditorForm({
       ? taskToDraft(task)
       : {
           ...EMPTY_DRAFT,
-          projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
+          projectId: initialProjectId ?? defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
   // Pinned first. The chosen project stays listed after it is archived.

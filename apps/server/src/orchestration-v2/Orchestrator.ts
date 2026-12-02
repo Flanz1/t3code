@@ -465,6 +465,11 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: OrchestrationV2ServerCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  /** Whether a usage-limited run is the coordinator's to resume on a model tier, now or later. */
+  readonly coordinatorTierResumes: (
+    threadId: ThreadId,
+    run: OrchestrationV2Run,
+  ) => Effect.Effect<boolean, OrchestratorProjectionError>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -4314,7 +4319,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.linkOrigin === undefined || command.delegatedFrom === undefined
         ? {}
         : { delegatedFrom: command.delegatedFrom }),
+      ...(command.launchedBy === undefined ? {} : { launchedBy: command.launchedBy }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
+      // initialMessage is server-only, so a client cannot claim a scheduled task.
+      ...(command.initialMessage?.scheduledTaskId === undefined
+        ? {}
+        : { scheduledTaskId: command.initialMessage.scheduledTaskId }),
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,
@@ -18122,6 +18132,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    coordinatorTierResumes: Effect.fn("OrchestratorV2.coordinatorTierResumes")(
+      function* (threadId: ThreadId, run: OrchestrationV2Run) {
+        const { thread, runs, runtimeRequests } = yield* projectionStore.getThreadRecords(
+          threadId,
+          ["runs", "runtimeRequests"],
+        );
+        // The worker can resume the run, and switch providers, before anyone asks.
+        if (runs.some((candidate) => candidate.usageLimitContinuationOfRunId === run.id)) {
+          return true;
+        }
+        const recovery = thread.limitRecovery;
+        if (
+          runtimeRequests.some((request) => request.status === "pending") ||
+          thread.archivedAt !== null ||
+          thread.deletedAt !== null ||
+          thread.settledOverride === "settled" ||
+          thread.providerInstanceId !== run.providerInstanceId ||
+          (recovery?.runId === run.id && !recovery.autoResume) ||
+          (yield* projectionStore.hasRunInterruptRequest(threadId, run.id))
+        ) {
+          return false;
+        }
+        return (yield* coordinatorTier(thread, yield* DateTime.now)) !== undefined;
+      },
+      (effect, threadId) =>
+        effect.pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        ),
+    ),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,

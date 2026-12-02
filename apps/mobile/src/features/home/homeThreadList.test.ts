@@ -2,10 +2,21 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EMPTY_SCHEDULED_LISTING } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes, findHomeProjectScope } from "./homeThreadList";
+import {
+  buildHomeProjectScopes,
+  findHomeProjectScope,
+  sortHomeProjectScopes,
+} from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { buildThreadListV2Items } from "../threads/threadListV2";
 
@@ -45,6 +56,52 @@ function makeThread(
 }
 
 describe("home project scopes", () => {
+  it("orders projects without counting runs left to the Scheduled tab", () => {
+    const environmentId = EnvironmentId.make("local");
+    const project = (id: string) =>
+      makeProject({ environmentId, id: ProjectId.make(id), title: id });
+    const projects = [project("audited"), project("active")];
+    const thread = (
+      projectId: string,
+      updatedAt: string,
+      overrides: Partial<EnvironmentThreadShell> = {},
+    ) =>
+      makeThread({
+        environmentId,
+        projectId: ProjectId.make(projectId),
+        id: ThreadId.make(`${projectId}-${updatedAt}`),
+        title: projectId,
+        updatedAt,
+        latestUserMessageAt: updatedAt,
+        ...overrides,
+      });
+    const order = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
+      sortHomeProjectScopes({
+        scopes: buildHomeProjectScopes({
+          projects,
+          environmentId: null,
+          projectGroupingMode: "separate",
+        }),
+        threads,
+        pendingTasks: [],
+        projectSortOrder: "updated_at",
+        scheduledListing: EMPTY_SCHEDULED_LISTING,
+      }).map((scope) => scope.title);
+    const own = [
+      thread("active", "2026-06-02T00:00:00.000Z"),
+      thread("audited", "2026-06-01T00:00:00.000Z"),
+    ];
+    const run = (overrides: Partial<EnvironmentThreadShell> = {}) =>
+      thread("audited", "2026-06-03T00:00:00.000Z", {
+        scheduledTaskId: ScheduledTaskId.make("scheduled-task:audit"),
+        ...overrides,
+      });
+
+    expect(order([...own, run()])).toEqual(["active", "audited"]);
+    // A run that needs the user is listed, so it counts.
+    expect(order([...own, run({ hasPendingApprovals: true })])).toEqual(["audited", "active"]);
+  });
+
   it("filters threads across both scratch hosts while retaining the selected environment boundary", () => {
     const localEnvironmentId = EnvironmentId.make("local");
     const remoteEnvironmentId = EnvironmentId.make("remote");

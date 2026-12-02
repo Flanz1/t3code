@@ -1,6 +1,9 @@
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import { PullRequestUnavailableError, SourceControlProviderKind } from "@t3tools/contracts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
+import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as LaunchedThreadFailureReactor from "./LaunchedThreadFailureReactor.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
@@ -15025,7 +15028,8 @@ const coordinatorTierTest = <E>(
     readonly threadId: ThreadId;
     readonly sweep: Effect.Effect<void>;
     readonly runs: Effect.Effect<ReadonlyArray<OrchestrationV2Run>>;
-    readonly send: (key: string) => Effect.Effect<void>;
+    readonly send: (key: string, target?: ThreadId) => Effect.Effect<void>;
+    readonly limitOtherThread: (resetMinutes: number) => Effect.Effect<void>;
     readonly finish: (
       status: "completed" | "limited" | "interrupted",
       resetMinutes?: number,
@@ -15033,6 +15037,8 @@ const coordinatorTierTest = <E>(
   }) => Effect.Effect<
     void,
     E,
+    | EventSink.EventSinkV2
+    | LaunchedThreadFailureReactor.LaunchedThreadFailureReactor
     | Orchestrator.OrchestratorV2
     | ProjectionReplay.ProjectionReplay
     | ProjectionStore.ProjectionStoreV2
@@ -15066,8 +15072,16 @@ const coordinatorTierTest = <E>(
     Layer.provide(layerProjectServiceTest),
     Layer.provide(layerPlatformTest),
   );
-  const layerCoordinator = UsageLimitRecoveryWorker.layer.pipe(
+  const layerCoordinator = Layer.merge(
+    UsageLimitRecoveryWorker.layer,
+    LaunchedThreadFailureReactor.layer,
+  ).pipe(
     Layer.provideMerge(layerRuntime),
+    Layer.provide(
+      Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:test")),
+      }),
+    ),
     Layer.provide(
       Layer.mergeAll(
         layerSettings,
@@ -15115,10 +15129,26 @@ const coordinatorTierTest = <E>(
         updatedAt: createdAt,
       },
     });
+    const launcherId = ThreadId.make("coordinator-tiers:launcher");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("coordinator-tiers:create-launcher"),
+      threadId: launcherId,
+      projectId,
+      title: "Launcher",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
     yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: CommandId.make("coordinator-tiers:create"),
       threadId,
+      launchedBy: { threadId: launcherId },
       projectId,
       title: "Coordinator",
       modelSelection,
@@ -15133,12 +15163,12 @@ const coordinatorTierTest = <E>(
       Effect.map((projection) => projection.runs),
       Effect.orDie,
     );
-    const send = (key: string) =>
+    const send = (key: string, target = threadId) =>
       orchestrator
         .dispatch({
           type: "message.dispatch",
           commandId: CommandId.make(`coordinator-tiers:${key}`),
-          threadId,
+          threadId: target,
           messageId: MessageId.make(`coordinator-tiers:${key}`),
           text: "Work on this.",
           attachments: [],
@@ -15147,16 +15177,22 @@ const coordinatorTierTest = <E>(
           creationSource: "web",
         })
         .pipe(Effect.asVoid, Effect.orDie);
-    const finish = (status: "completed" | "limited" | "interrupted", resetMinutes?: number) =>
+    const finish = (
+      status: "completed" | "limited" | "interrupted",
+      resetMinutes?: number,
+      target = threadId,
+    ) =>
       Effect.gen(function* () {
-        const run = (yield* runs).findLast((candidate) => candidate.status !== "queued")!;
+        const run = (yield* orchestrator.getThreadProjection(target)).runs.findLast(
+          (candidate) => candidate.status !== "queued",
+        )!;
         const now = yield* DateTime.now;
         yield* events.write({
           events: [
             {
               id: EventId.make(`tiers:finish:${run.id}`),
               type: "run.updated",
-              threadId,
+              threadId: target,
               occurredAt: now,
               payload: {
                 ...run,
@@ -15170,12 +15206,12 @@ const coordinatorTierTest = <E>(
                   {
                     id: EventId.make(`tiers:error:${run.id}`),
                     type: "turn-item.updated" as const,
-                    threadId,
+                    threadId: target,
                     occurredAt: now,
                     payload: {
                       id: TurnItemId.make(`tiers:error:${run.id}`),
                       type: "error" as const,
-                      threadId,
+                      threadId: target,
                       runId: run.id,
                       nodeId: run.rootNodeId,
                       providerThreadId: null,
@@ -15205,6 +15241,27 @@ const coordinatorTierTest = <E>(
         });
         yield* TestClock.adjust("1 second");
       }).pipe(Effect.orDie);
+    // A plain thread on tier 1's provider, so the coordinator's own latest run stays put.
+    const limitOtherThread = (resetMinutes: number) =>
+      Effect.gen(function* () {
+        const otherId = ThreadId.make("coordinator-tiers:other-thread");
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("coordinator-tiers:create-other"),
+          threadId: otherId,
+          projectId,
+          title: "Worker",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* send("other-thread", otherId);
+        yield* finish("limited", resetMinutes, otherId);
+      }).pipe(Effect.orDie);
     // Arming and resuming are separate sweeps; a third proves the resume is not repeated.
     const sweeps = Effect.gen(function* () {
       for (let pass = 0; pass < 3; pass++) {
@@ -15213,7 +15270,7 @@ const coordinatorTierTest = <E>(
       }
     });
     yield* send("first");
-    yield* body({ threadId, sweep: sweeps, runs, send, finish });
+    yield* body({ threadId, sweep: sweeps, runs, send, finish, limitOtherThread });
   }).pipe(Effect.provide(Layer.fresh(layerCoordinator)));
 };
 
@@ -15390,27 +15447,36 @@ it.effect("a cancelled coordinator tier recovery stays cancelled", () =>
 
 it.effect.each([
   { name: "reports no reset", resets: [undefined, undefined], waitMinutes: 15 },
-  { name: "resets after another tier", resets: [60, 30], waitMinutes: 30 },
-  { name: "resets later than a re-armed wait", resets: [20, 90], waitMinutes: 20, rearm: true },
+  { name: "resets later than the tier", resets: [30, 60], waitMinutes: 30 },
+  { name: "has a message queued behind it", resets: [30, 60], waitMinutes: 30, queued: true },
+  { name: "waits longer after a re-arm", resets: [20, 90], waitMinutes: 20, rearm: true },
 ])(
   "shells show the coordinator tier's retry time when the provider $name",
-  ({ resets, waitMinutes, rearm }) =>
+  ({ resets, waitMinutes, rearm, queued }) =>
     coordinatorTierTest(
       { tiers: coordinatorTiers.slice(0, 2) },
-      ({ threadId, sweep, runs, finish, send }) =>
+      ({ threadId, sweep, runs, finish, send, limitOtherThread }) =>
         Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           const replay = yield* ProjectionReplay.ProjectionReplay;
           const firstLimitAt = DateTime.toEpochMillis(yield* DateTime.now);
           yield* finish("limited", resets[0]);
           yield* sweep;
+          if (queued) yield* send("queued");
           yield* finish("limited", resets[1]);
           yield* sweep;
+          const limitedRun = (yield* runs).find((run) => run.modelSelection.model === "tier-2")!;
           const shown = Effect.gen(function* () {
             const projection = yield* orchestrator.getThreadProjection(threadId);
             const armed = projection.thread.limitRecovery!;
             assert.isTrue(armed.coordinatorTierRecovery);
             assert.isTrue(armed.autoResume);
+            assert.equal(armed.runId, limitedRun.id);
+            const failure = latestRootProviderFailure(
+              projection.runs.find((run) => run.id === limitedRun.id)!,
+              projection.turnItems,
+            );
+            assert.notEqual(failure?.resetAt ?? null, armed.resetAt);
             assert.equal(
               ProjectionStore.threadShellFromProjection(projection).usageLimitResetAt,
               armed.resetAt,
@@ -15424,14 +15490,10 @@ it.effect.each([
             return Date.parse(armed.resetAt);
           });
           const waitsUntil = yield* shown;
-          // A tier whose limit came first is ready first, unless its own reset is later.
-          const base = resets[0] === waitMinutes || resets[0] === undefined ? 0 : 31_000;
-          assert.closeTo(waitsUntil, firstLimitAt + base + waitMinutes * 60_000, 1_000);
-
+          assert.closeTo(waitsUntil, firstLimitAt + waitMinutes * 60_000, 1_000);
+          if (queued) assert.equal((yield* runs).at(-1)?.status, "queued");
           if (rearm) {
-            // The ready tier is limited again before the resume, so the wait moves later.
-            yield* send("try-again");
-            yield* finish("limited", 45);
+            yield* limitOtherThread(45);
             yield* sweep;
             assert.isAbove(yield* shown, waitsUntil);
           }
@@ -15447,7 +15509,116 @@ it.effect.each([
           );
           assert.equal(Date.parse(restarted!.usageLimitResetAt!), beforeRestart);
           assert.equal(yield* shown, beforeRestart);
-          assert.isAbove((yield* runs).length, 1);
+        }),
+    ),
+);
+
+it.effect.each([
+  { name: "is not reported when a coordinator tier takes over", input: {}, notices: 0 },
+  {
+    name: "is not reported once a coordinator tier resumed it",
+    input: {},
+    resume: true,
+    notices: 0,
+  },
+  {
+    name: "is reported while a coordinator request is pending",
+    input: {},
+    request: true,
+    notices: 1,
+  },
+  { name: "is reported when no coordinator tiers are set", input: { tiers: [] }, notices: 1 },
+  { name: "is reported for a non-coordinator", input: { coordinator: false }, notices: 1 },
+  { name: "is reported when the coordinator was stopped", input: {}, stop: true, notices: 1 },
+  { name: "is reported when its coordinator resume is off", input: {}, cancel: true, notices: 1 },
+  { name: "is reported for another coordinator error", input: {}, error: true, notices: 1 },
+])(
+  "a launched thread's failure $name",
+  ({ input, stop, cancel, error, resume, request, notices }) =>
+    coordinatorTierTest(
+      cancel ? { tiers: coordinatorTiers.slice(0, 1) } : input,
+      ({ threadId, sweep, runs, finish }) =>
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const reactor = yield* LaunchedThreadFailureReactor.LaunchedThreadFailureReactor;
+          yield* finish("limited", 60);
+          if (cancel) {
+            yield* sweep;
+            const armed = (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery!;
+            yield* orchestrator.dispatch({
+              type: "thread.metadata.update",
+              commandId: CommandId.make("coordinator-tiers:cancel-before-notice"),
+              threadId,
+              limitRecovery: { runId: armed.runId, resetAt: armed.resetAt, autoResume: false },
+            });
+          }
+          if (stop) {
+            yield* orchestrator.dispatch({
+              type: "thread.stop",
+              commandId: CommandId.make("coordinator-tiers:stop-before-notice"),
+              threadId,
+            });
+          }
+          if (error) {
+            const item = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
+              (candidate) => candidate.type === "error",
+            );
+            if (item?.type !== "error") return yield* Effect.die("expected an error item");
+            const events = yield* EventSink.EventSinkV2;
+            yield* events.write({
+              events: [
+                {
+                  id: EventId.make("tiers:other-failure"),
+                  type: "turn-item.updated",
+                  threadId,
+                  occurredAt: yield* DateTime.now,
+                  payload: { ...item, failure: { ...item.failure, class: "provider_error" } },
+                },
+              ],
+            });
+          }
+          const failed = (yield* runs)[0]!;
+          if (resume) {
+            yield* sweep;
+            assert.deepEqual(modelsOf(yield* runs), ["tier-1", "tier-2"]);
+          }
+          if (request) {
+            const events = yield* EventSink.EventSinkV2;
+            const now = yield* DateTime.now;
+            yield* events.write({
+              events: [
+                {
+                  id: EventId.make("tiers:pending-request"),
+                  type: "runtime-request.updated",
+                  threadId,
+                  occurredAt: now,
+                  payload: {
+                    id: RuntimeRequestId.make("tiers:pending-request"),
+                    nodeId: failed.rootNodeId!,
+                    providerTurnId: null,
+                    nativeRequestRef: null,
+                    kind: "command",
+                    status: "pending",
+                    responseCapability: { type: "not_resumable", reason: "test" },
+                    createdAt: now,
+                    resolvedAt: null,
+                  },
+                },
+              ],
+            });
+          }
+          yield* reactor.handle({
+            id: EventId.make("tiers:notice"),
+            type: "run.updated",
+            threadId,
+            runId: failed.id,
+            occurredAt: yield* DateTime.now,
+            payload: failed,
+          });
+          const launcher = yield* orchestrator.getThreadProjection(
+            ThreadId.make("coordinator-tiers:launcher"),
+          );
+          assert.lengthOf(launcher.messages, notices);
         }),
     ),
 );
