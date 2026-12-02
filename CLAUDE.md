@@ -21,7 +21,7 @@ Applies to Claude models running in this `t3code` fork. Specialist role specs li
 - Load and follow your assigned `.claude/agents/<role>.md` spec (takes precedence on conflict).
 - Same-provider subagents with default settings: use Claude `Agent` with `run_in_background: false` (never background `Agent`). Cross-provider or custom options: use `delegate_task` (call `orchestrator_capabilities` once per thread first).
 - **Launch your own code review:** Before final handoff on non-trivial commits, dispatch a fresh read-only `delegate_task` (`antigravity` / `gemini-4-neon`, `{"thought_level": "medium"}`, `role: "review"`) from your own thread lineage. Every re-check is a fresh `delegate_task`, never `t3_thread_send`. Follow running delegates' `next` instruction—no polling; cancel extras with `task_cancel`.
-- Commit locally on your worktree branch; do not push or open a PR unless explicitly instructed.
+- **PR workflow (fork only):** Once checks and code review pass, push your worktree branch to `origin` and open a PR targeting **`--repo Flanz1/t3code`** (NEVER upstream `pingdotgg/t3code`). Never merge directly to `main` or merge a PR without explicit user confirmation.
 
 ## Claude Subagents (e.g. Haiku 5.5 / Sonnet 5.5)
 - Do the scoped work directly. No nested subagents, no worktrees, no pushes. Return exact paths, line numbers, SHAs, and command results.

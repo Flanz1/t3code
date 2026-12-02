@@ -231,9 +231,9 @@ Never silently invent an unlisted model—only step down the explicit **Quota Fa
 # Shared agent instructions (all agents)
 
 ## Working, Git & Security
-- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit to `main`, switch branches, force-push, or delete others' branches.
-- **Commit locally only.** Do **not** push or open a PR unless the coordinator or user explicitly asks.
-- Continue until done or blocked. Request escalation to Opus 5.5 or Astra 6.2 if your model isn't enough; never lower quality or ship fragile workarounds.
+- Stay within assigned directory scope, role spec (`.claude/agents/<role>.md`), and worktree branch. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
+- **PR workflow (fork only):** Once local checks and code review pass, **push your worktree branch to `origin` and open a PR automatically** targeting **`Flanz1/t3code`** (`gh pr create --repo Flanz1/t3code --base <main-or-base-branch>`). **NEVER** open a PR against upstream (`pingdotgg/t3code`), and do **not** merge the PR until the user explicitly confirms.
+- Continue until done or blocked. Request escalation to Astra 6.2 or Opus 5.5 if your model isn't enough; never lower quality or ship fragile workarounds.
 - No session trailers or internal session links in commits, PRs, or release notes.
 - Never log, commit, or print auth tokens, cookies, API keys, pairing tokens, SSH keys, or signing secrets.
 - On conflict with another thread's work: don't overwrite—report affected files, cause, and proposed resolution to the coordinator.
@@ -253,4 +253,4 @@ Never silently invent an unlisted model—only step down the explicit **Quota Fa
 
 ## Reporting
 - Report **only** when finished, blocked, or needing approval.
-- Final handoff format: **Branch / Base / SHA** | **Changed** | **Verified** (checks, tests, screenshots) | **Unresolved / Follow-ups**
+- Final handoff format: **Branch / Base / SHA** | **Changed** | **Verified** (checks, tests, screenshots) | **Unresolved / Follow-ups** | **PR**
