@@ -288,6 +288,29 @@ describe("CoordinatorModelTiersRow", () => {
       );
   });
 
+  it("keeps naming the rejecting environments after another one disconnects mid-save", async () => {
+    reset();
+    state.targets = 2;
+    state.tiers = [tier(codex, "codex-one")];
+    await using screen = await content();
+    state.updateSettings.mockImplementation((_patch, options) => {
+      state.targets = 1;
+      void screen.rerender(<CoordinatorModelTiersRow />);
+      options?.onFailed?.([
+        { label: "Desk", message: "coordinatorModelTiers[1]: Not registered." },
+        { label: "Laptop", message: "coordinatorModelTiers[1]: Disabled." },
+      ]);
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+
+    await expect
+      .element(page.getByRole("alert").first())
+      .toHaveTextContent(
+        "Could not save on Desk: Not registered. Could not save on Laptop: Disabled.",
+      );
+  });
+
   it("asks for one environment when they disagree", async () => {
     reset();
     state.mixed = true;
