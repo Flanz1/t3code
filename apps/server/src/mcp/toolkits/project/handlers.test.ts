@@ -71,6 +71,7 @@ const clientLaunchHarness = (input: {
   readonly refusedByCeiling?: true;
   /** A thread making the call, instead of a client. */
   readonly callerThread?: OrchestrationV2ThreadShell;
+  readonly ensureScratchProject?: ManagedProjectFolders.ManagedProjectFolders["Service"]["ensureScratchProject"];
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
@@ -205,6 +206,9 @@ const clientLaunchHarness = (input: {
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
+      ...(input.ensureScratchProject === undefined
+        ? {}
+        : { ensureScratchProject: input.ensureScratchProject }),
     }),
     DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
   ).pipe(
@@ -450,18 +454,23 @@ it.effect("a worker launched by a thread starts with that thread's tool override
   }),
 );
 
-it.effect("a thread launching another thread must pass modelSelection explicitly", () =>
+it.effect("a new launch from a thread requires a model, and a retry keeps the original model", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    let scratchProjectRequests = 0;
     const { projectId, modelSelection, dependencies } = clientLaunchHarness({
       runtimeModeCeiling: "full-access",
       launched,
+      ensureScratchProject: Effect.sync(() => {
+        scratchProjectRequests += 1;
+        return { projectId: ProjectId.make("project:client-target") };
+      }),
       callerThread: {
         id: ThreadId.make("thread:coordinator"),
         projectId: ProjectId.make("project:client-target"),
         modelSelection: {
           instanceId: ProviderInstanceId.make("claudeAgent"),
-          model: "claude-opus",
+          model: "claude-sonnet",
         },
         runtimeMode: "full-access",
         interactionMode: "default",
@@ -486,12 +495,38 @@ it.effect("a thread launching another thread must pass modelSelection explicitly
     });
     expect(launched).toHaveLength(0);
 
+    const scratch = yield* toolkit
+      .handle("t3_thread_launch", { scratch: true, title: "Worker" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    expect(scratch.at(-1)?.result).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("modelSelection"),
+    });
+    expect(scratchProjectRequests).toBe(0);
+    expect(launched).toHaveLength(0);
+
     const explicit = yield* toolkit
-      .handle("t3_thread_launch", { projectId, title: "Worker", modelSelection })
+      .handle("t3_thread_launch", {
+        projectId,
+        title: "Worker",
+        modelSelection,
+        clientRequestId: "worker-launch",
+      })
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
     expect(explicit.at(-1)?.isFailure).toBe(false);
     expect(launched).toHaveLength(1);
     expect(launched[0]?.modelSelection).toEqual(modelSelection);
+
+    const replay = yield* toolkit
+      .handle("t3_thread_launch", { projectId, title: "Worker", clientRequestId: "worker-launch" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    expect(replay.at(-1)?.isFailure).toBe(false);
+    expect(launched).toHaveLength(2);
+    expect(launched[1]).toMatchObject({
+      commandId: launched[0]?.commandId,
+      threadId: launched[0]?.threadId,
+      modelSelection,
+    });
   }),
 );
 
