@@ -4314,7 +4314,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.linkOrigin === undefined || command.delegatedFrom === undefined
         ? {}
         : { delegatedFrom: command.delegatedFrom }),
+      ...(command.launchedBy === undefined ? {} : { launchedBy: command.launchedBy }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
+      // initialMessage is server-only, so a client cannot claim a scheduled task.
+      ...(command.initialMessage?.scheduledTaskId === undefined
+        ? {}
+        : { scheduledTaskId: command.initialMessage.scheduledTaskId }),
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,

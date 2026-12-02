@@ -37,6 +37,11 @@ import {
   sortSettledThreads,
 } from "@t3tools/client-runtime/state/thread-sort";
 import { isListedThreadLineage, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  EMPTY_SCHEDULED_LISTING,
+  isLeftToScheduledTab,
+  type ScheduledListing,
+} from "@t3tools/client-runtime/state/thread-inbox";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
@@ -347,7 +352,7 @@ export function threadListV2ShowMoreAccessibilityLabel(
 ): string {
   return resolve(
     msg(
-      "{count, plural, one {Show {count} more settled thread} other {Show {count} more settled threads}}",
+      "{count, plural, one {Show {count} more resolved thread} other {Show {count} more resolved threads}}",
     ),
     { count: Math.min(hiddenCount, THREAD_LIST_V2_SETTLED_PAGE_COUNT) },
   );
@@ -421,10 +426,18 @@ export function getThreadListV2OrderedSection(input: {
   readonly settlementEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  readonly scheduledListing?: ScheduledListing;
 }): EnvironmentThreadShell[] {
+  const scheduledListing = input.scheduledListing ?? EMPTY_SCHEDULED_LISTING;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const threads = input.threads.filter((thread) => {
-    if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage)) return false;
+    if (
+      thread.archivedAt !== null ||
+      !isListedThreadLineage(thread.lineage) ||
+      isLeftToScheduledTab(thread, scheduledListing)
+    ) {
+      return false;
+    }
     if (
       (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
       thread.settledOverride === "settled" &&
@@ -780,8 +793,10 @@ export function buildThreadListV2Items(input: {
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
+  readonly scheduledListing?: ScheduledListing;
 }): ThreadListV2Layout {
   const now = input.now;
+  const scheduledListing = input.scheduledListing ?? EMPTY_SCHEDULED_LISTING;
   const pending =
     input.pendingOrder == null
       ? null
@@ -837,6 +852,10 @@ export function buildThreadListV2Items(input: {
       });
       if (input.matchedThreadKeys?.has(key) !== true) continue;
       contentOnlyThreadKeys.add(key);
+    }
+    // Search finds these runs; the list leaves them to their Scheduled tab.
+    if (matchingThreads === null && isLeftToScheduledTab(thread, scheduledListing)) {
+      continue;
     }
     const supportsSettlement = input.settlementEnvironmentIds?.has(thread.environmentId) ?? true;
     const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;

@@ -85,6 +85,7 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { scheduledListingAtom } from "../../state/projects";
 
 type SidebarListItem =
   | ThreadListV2ListItem
@@ -137,6 +138,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const insets = useSafeAreaInsets();
   const { fabClearance, fabSize } = useAndroidControlSizing();
   const projects = useProjects();
+  const scheduledListing = useAtomValue(scheduledListingAtom);
   const threads = useAtomValueWhileVisible(
     steadyNavigationThreadShellsAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
@@ -204,6 +206,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       threads,
       pendingTasks: [],
       projectSortOrder: "updated_at",
+      scheduledListing,
     }),
   ).map((scope) => ({
     key: scope.key,
