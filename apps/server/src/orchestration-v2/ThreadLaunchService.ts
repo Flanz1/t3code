@@ -1672,7 +1672,7 @@ const make = Effect.gen(function* () {
           return yield* mapError(input, "resolve-project", threadId)("Project identity changed.");
         }
         // Saved once the thread exists and before preparation is scheduled, which is what starts
-        // the first run: that run picks its instructions from the saved coordinator.
+        // the first run: that run must never see the previous coordinator.
         const coordinator =
           input.makeCoordinator === true
             ? yield* assignCoordinator(
