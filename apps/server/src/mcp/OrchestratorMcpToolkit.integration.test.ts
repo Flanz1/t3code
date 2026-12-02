@@ -280,7 +280,10 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
         Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
         Layer.provide(
-          Layer.mock(ProjectService.ProjectService)({ workspaceScanDirectory: Effect.succeed }),
+          Layer.mock(ProjectService.ProjectService)({
+            workspaceScanDirectory: Effect.succeed,
+            getById: () => Effect.succeedNone,
+          }),
         ),
         Layer.provideMerge(
           SecretRequests.layer.pipe(

@@ -57,7 +57,7 @@ import {
 } from "./adapter.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
-import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import { PI_T3_ROLE_COMMAND, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
 
 const layerTest = Layer.mergeAll(
@@ -405,7 +405,8 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
         const record = decodeJsonLine(line) as PiRpcRecord;
         if (
           record["type"] === "prompt" &&
-          !String(record["message"]).startsWith(serviceTierCommand)
+          !String(record["message"]).startsWith(serviceTierCommand) &&
+          !String(record["message"]).startsWith(`/${PI_T3_ROLE_COMMAND}`)
         ) {
           promptThinkingLevels.push(thinkingLevel);
           promptModels.push(currentModel);
@@ -2880,6 +2881,68 @@ describe("PiAdapterV2", () => {
         yield* fake.takeRequest("prompt");
         assert.deepEqual(fake.promptThinkingLevels, ["high", "high"]);
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("names the project's current role before each turn while one applies", () =>
+    Effect.gen(function* () {
+      let role: "coordinator" | "worker" | undefined = undefined;
+      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        environmentId: EnvironmentId.make("environment-pi-role"),
+        threadId: THREAD_ID,
+        providerSessionId: "mcp-session-pi-role",
+        providerInstanceId: PI_INSTANCE_ID,
+        endpoint: "http://127.0.0.1:43123/mcp",
+        authorizationHeader: "Bearer secret-pi-token",
+        browserToolsAvailable: true,
+        orchestrationRole: Effect.sync(() => role),
+      });
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      const turn = (nextRole: typeof role, ordinal: number) =>
+        Effect.gen(function* () {
+          role = nextRole;
+          yield* startTurn(
+            runtime,
+            providerThread,
+            "default",
+            [],
+            `Turn ${ordinal}`,
+            modelSelection("default"),
+            ordinal,
+          );
+          while (String((yield* fake.takeRequest("prompt"))["message"]).startsWith("/")) {}
+          yield* fake.emit({ type: "agent_start" });
+          yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+          yield* fake.emit({ type: "agent_settled" });
+          yield* takeEvent((event) => event.type === "turn.terminal");
+        });
+
+      yield* turn(undefined, 1);
+      yield* turn("coordinator", 2);
+      yield* turn("worker", 3);
+      yield* turn(undefined, 4);
+      yield* turn(undefined, 5);
+
+      assert.deepEqual(
+        fake
+          .allRequests()
+          .flatMap((request) =>
+            String(request["message"]).startsWith(`/${PI_T3_ROLE_COMMAND}`)
+              ? [request["message"]]
+              : [],
+          ),
+        [
+          `/${PI_T3_ROLE_COMMAND} coordinator`,
+          `/${PI_T3_ROLE_COMMAND} worker`,
+          `/${PI_T3_ROLE_COMMAND} none`,
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.effect("applies the selected service tier without changing thinking", () =>

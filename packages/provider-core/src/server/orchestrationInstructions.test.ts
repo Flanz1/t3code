@@ -9,6 +9,87 @@ import {
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
 
+describe("role instructions for prompt-prepending and system-prompt providers", () => {
+  const prompt = "Fix cache export.";
+  const run = (
+    orchestrationRole: "coordinator" | "worker" | undefined,
+    deliveredOrchestrationRole: "coordinator" | "worker" | undefined,
+    orchestrationDelivered: boolean,
+  ) =>
+    t3OrchestrationPrompt({
+      prompt,
+      hasT3Mcp: true,
+      hasDeviceTools: false,
+      orchestrationDelivered,
+      deviceInstructionsDelivered: false,
+      orchestrationRole,
+      deliveredOrchestrationRole,
+    });
+
+  it("reach Cursor-style prompts once and again when the role changes", () => {
+    assert.equal(
+      run(undefined, undefined, false),
+      t3OrchestrationPrompt({
+        prompt,
+        hasT3Mcp: true,
+        hasDeviceTools: false,
+        orchestrationDelivered: false,
+        deviceInstructionsDelivered: false,
+      }),
+    );
+    assert.notInclude(run(undefined, undefined, false), "## T3 Code Coordinator");
+    assert.include(run("coordinator", undefined, false), "## T3 Code Coordinator");
+    assert.equal(run("coordinator", "coordinator", true), prompt);
+    const switched = run("worker", "coordinator", true);
+    assert.include(switched, "## T3 Code Worker thread");
+    assert.notInclude(switched, T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.include(switched, "replaces the T3 Code role section sent earlier");
+    assert.include(run("worker", undefined, true), "## T3 Code Worker thread");
+    assert.notInclude(run("worker", undefined, true), "replaces the T3 Code role section");
+    const cleared = run(undefined, "coordinator", true);
+    assert.include(cleared, "no longer applies to this thread");
+    assert.notInclude(cleared, "## T3 Code Coordinator");
+    assert.equal(run(undefined, undefined, true), prompt);
+  });
+
+  it("reach OpenCode-style system prompts only for a role, leaving the baseline unchanged", () => {
+    assert.equal(
+      t3OrchestrationSystemPrompt(true, false, undefined),
+      T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+    );
+    assert.include(
+      t3OrchestrationSystemPrompt(true, false, "coordinator"),
+      "## T3 Code Coordinator",
+    );
+    assert.include(t3OrchestrationSystemPrompt(true, false, "worker"), "## T3 Code Worker thread");
+    assert.isUndefined(t3OrchestrationSystemPrompt(false, false, "coordinator"));
+  });
+});
+
+describe("ACP role instructions", () => {
+  it("adds role instructions on the first prompt and when the role changes", () => {
+    const prompt = "Fix cache export.";
+    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    const coordinator = { ...state, orchestrationRole: "coordinator" } as const;
+    const worker = { ...state, orchestrationRole: "worker" } as const;
+    const baseline = t3AcpPromptWithInstructions({ prompt, state });
+    const coordinatorPrompt = t3AcpPromptWithInstructions({ prompt, state: coordinator });
+    assert.notInclude(baseline, "## T3 Code Coordinator");
+    assert.notInclude(baseline, "## T3 Code Worker thread");
+    assert.include(coordinatorPrompt, "## T3 Code Coordinator");
+    assert.notInclude(coordinatorPrompt, "## T3 Code Worker thread");
+    assert.include(
+      t3AcpPromptWithInstructions({ prompt, state: worker, previousState: coordinator }),
+      "## T3 Code Worker thread",
+    );
+    assert.equal(
+      t3AcpPromptWithInstructions({ prompt, state: worker, previousState: worker }),
+      prompt,
+    );
+    assert.equal(t3AcpPromptWithInstructions({ prompt, state, previousState: worker }), baseline);
+  });
+});
+
 describe("T3 device instructions", () => {
   it("route device work through device_open and give Claude the line that loads the tools", () => {
     for (const intent of ["`device_list`", "`device_open`", "`agent-device`", "ssh", "`hostId`"]) {

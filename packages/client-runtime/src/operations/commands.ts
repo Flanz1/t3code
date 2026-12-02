@@ -199,6 +199,8 @@ interface StartThreadBootstrap {
     readonly repositories?: ReadonlyArray<{ readonly path: string }>;
   };
   readonly runSetupScript?: boolean;
+  /** The launch result's `coordinator` is absent when the server does not know this. */
+  readonly makeCoordinator?: boolean;
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
@@ -887,6 +889,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       workspaceStrategy,
+      ...(input.bootstrap?.makeCoordinator === true ? { makeCoordinator: true } : {}),
       initialMessage: {
         messageId: input.message.messageId,
         text: input.message.text,

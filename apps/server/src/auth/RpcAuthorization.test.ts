@@ -1029,3 +1029,42 @@ it.effect("requires provider management to send /logout through chat", () =>
     ]);
   }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "makes a launched thread the coordinator only for a client that may operate threads",
+  () =>
+    Effect.gen(function* () {
+      const tag = ORCHESTRATION_V2_WS_METHODS.launchThread;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (candidate): candidate is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof tag> =>
+            candidate !== tag,
+        ),
+      );
+      let handled = 0;
+      const handlers = group.toLayerHandler(tag, () =>
+        Effect.sync(() => {
+          handled++;
+        }).pipe(Effect.andThen(Effect.interrupt)),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationReadScope]))),
+      );
+      const refused = yield* client[tag]({
+        commandId: CommandId.make("command:coordinator"),
+        projectId: ProjectId.make("project"),
+        title: "Coordinator",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        workspaceStrategy: { type: "root" },
+        makeCoordinator: true,
+      }).pipe(Effect.flip);
+      expect(refused).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+      expect(handled).toBe(0);
+      // The flag needs exactly what a direct coordinator update needs.
+      expect(requiredScopeForRpcMethod(tag)).toBe(
+        requiredScopeForRpcMethod(WS_METHODS.projectsMutate),
+      );
+    }).pipe(Effect.scoped),
+);
