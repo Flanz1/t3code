@@ -4122,7 +4122,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 testCase.name === "explicit-disabled-without-adapter"
               ) {
                 const expectedMessage =
-                  `Provider ${codexInstanceId} cannot run a child task: ` +
+                  `Provider ${codexInstanceId} cannot run the task: ` +
                   (testCase.name === "explicit-disabled-without-adapter"
                     ? "No V2 provider adapter is registered. "
                     : "") +
@@ -4478,7 +4478,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     );
   });
 
-  describe("the base branch of an unbound scheduled task", () => {
+  describe("scheduled task targets and workspaces", () => {
     const projectId = ProjectId.make("project:scheduled-base");
     const workspaceRoot = "/repo/scheduled-base";
     const existing: ScheduledTask = {
@@ -4515,6 +4515,46 @@ describe("OrchestratorMcpService provider resolution", () => {
       capabilities: new Set(["orchestration"]),
       issuedAt: 1,
     };
+    const callerShell = {
+      ...liveThreadShell(parentThreadId, { runtimeMode: "approval-required" }),
+      projectId,
+      modelSelection: { instanceId: codexInstanceId, model: "caller" },
+    };
+    const dailyInstance = ProviderInstanceId.make("daily-provider");
+    const dailyModel = {
+      slug: "daily",
+      name: "Daily",
+      capabilities: {
+        optionDescriptors: [
+          {
+            id: "effort",
+            label: "Effort",
+            type: "select",
+            options: [{ id: "low", label: "Low" }],
+          },
+        ],
+      },
+      isCustom: false,
+    } as const;
+    const providers = [
+      providerSnapshot({
+        instanceId: codexInstanceId,
+        driver: ProviderDriverKind.make("codex"),
+        model: "caller",
+      }),
+      {
+        ...providerSnapshot({
+          instanceId: dailyInstance,
+          driver: ProviderDriverKind.make("codex"),
+        }),
+        models: [dailyModel],
+      },
+      providerSnapshot({
+        instanceId: ProviderInstanceId.make("project-disabled"),
+        driver: ProviderDriverKind.make("codex"),
+        model: "daily",
+      }),
+    ];
     const service = (
       git: Partial<GitVcsDriver.GitVcsDriver["Service"]>,
       saved: Ref.Ref<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>,
@@ -4533,18 +4573,26 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeServices.layer,
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
-              getThreadShell: () => Effect.succeed(null),
+              getThreadShell: (id) => Effect.succeed(id === parentThreadId ? callerShell : null),
+              getThreadRecords: () => Effect.succeed(idleThreadProjection(callerShell)),
+              isProviderInstanceEnabledForProject: ({ projectId: id, instanceId }) =>
+                Effect.succeed(id === projectId && instanceId !== "project-disabled"),
             }),
             ServerSettings.layerTest(
               defaults.environment === undefined
                 ? {}
                 : { defaultModelSelection: defaults.environment },
             ),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+            Layer.mock(ProviderRegistry.ProviderRegistry)({
+              getProviders: Effect.succeed(providers),
+              refreshInstance: () => Effect.succeed(providers),
+              refreshWorkspaceSnapshot: () => Effect.succeed(providers),
+            }),
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-              list: () => Effect.succeed([]),
+              list: () => Effect.succeed(providers.map((provider) => provider.instanceId)),
             }),
             Layer.mock(ProjectService.ProjectService)({
+              workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
               getById: () =>
                 Effect.succeedSome({
                   id: projectId,
@@ -4563,7 +4611,13 @@ describe("OrchestratorMcpService provider resolution", () => {
                       ? Effect.void
                       : Ref.update(inputs, (all) => [...all, input]),
                   ),
-                  Effect.as({ task }),
+                  Effect.as({
+                    task: {
+                      ...task,
+                      modelSelection: input.modelSelection,
+                      threadId: input.threadId ?? null,
+                    },
+                  }),
                 ),
             }),
           ),
@@ -4576,6 +4630,193 @@ describe("OrchestratorMcpService provider resolution", () => {
       resolveCommit: () => Effect.succeed({ commitSha: "abc123" }),
     };
     const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+
+    const target = {
+      providerInstanceId: dailyInstance,
+      model: "daily",
+      options: [{ id: "effort", value: "low" }],
+    };
+    const selected = { instanceId: dailyInstance, model: target.model, options: target.options };
+
+    it.effect(
+      "inherits the caller when omitted and starts explicit targets in their own thread",
+      () =>
+        Effect.gen(function* () {
+          const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
+          const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+            Effect.provide(
+              service(masterRepository, saved, { ...existing, modelSelection: selected }),
+            ),
+          );
+          const create = { prompt: "Check the build", schedule };
+          const inherited = yield* mcp.scheduleTask(scope, create);
+          assert.deepEqual(inherited.modelSelection, callerShell.modelSelection);
+          assert.equal(inherited.boundThreadId, parentThreadId);
+          const targeted = yield* mcp.scheduleTask(scope, {
+            ...create,
+            target,
+            freshSession: true,
+          });
+          assert.deepEqual(targeted.modelSelection, selected);
+          assert.equal(targeted.boundThreadId, null);
+          const kept = yield* mcp.updateScheduledTask(scope, {
+            scheduledTaskId: existing.id,
+            enabled: false,
+          });
+          assert.deepEqual(kept.modelSelection, selected);
+          const changed = yield* mcp.updateScheduledTask(scope, {
+            scheduledTaskId: existing.id,
+            target: { providerInstanceId: codexInstanceId },
+          });
+          assert.deepEqual(changed.modelSelection, callerShell.modelSelection);
+          const rebound = yield* mcp
+            .updateScheduledTask(scope, {
+              scheduledTaskId: existing.id,
+              bindToCurrentThread: true,
+              freshSession: true,
+              target,
+            })
+            .pipe(Effect.flip);
+          assert.include(rebound.message, "bindToCurrentThread:false");
+        }),
+    );
+
+    it.effect(
+      "checks a target against the bound thread, including after a fresh session binds",
+      () =>
+        Effect.gen(function* () {
+          const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
+          const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+            Effect.provide(
+              service(masterRepository, saved, {
+                ...existing,
+                threadId: parentThreadId,
+                threadMode: "fresh_session",
+                modelSelection: selected,
+              }),
+            ),
+          );
+          const create = { prompt: "Check the build", schedule, bindToCurrentThread: true };
+          const update = { scheduledTaskId: existing.id };
+          for (const attempt of [
+            mcp.scheduleTask(scope, { ...create, target }),
+            mcp.updateScheduledTask(client, { ...update, target }),
+            mcp.updateScheduledTask(client, {
+              ...update,
+              target: { options: [{ id: "effort", value: "low" }] },
+            }),
+          ]) {
+            const refusal = yield* Effect.flip(attempt);
+            assert.equal(refusal.code, "invalid_request");
+            assert.include(refusal.message, "bindToCurrentThread:false");
+          }
+          const same = yield* mcp.updateScheduledTask(client, {
+            ...update,
+            target: { model: "caller" },
+          });
+          assert.equal(same.boundThreadId, parentThreadId);
+          assert.deepEqual(same.modelSelection, callerShell.modelSelection);
+          const unbound = yield* mcp.updateScheduledTask(client, {
+            ...update,
+            target,
+            bindToCurrentThread: false,
+          });
+          assert.equal(unbound.boundThreadId, null);
+          assert.deepEqual(unbound.modelSelection, selected);
+        }),
+    );
+
+    it.effect("validates a keyed fresh-session create against the thread its first run bound", () =>
+      Effect.gen(function* () {
+        const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const create = {
+          prompt: "Check builds",
+          schedule,
+          freshSession: true,
+          clientRequestId: "daily",
+          target,
+        };
+        const before = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(service(masterRepository, saved, existing, inputs)),
+        );
+        yield* before.scheduleTask(scope, create);
+        const commandId = (yield* Ref.get(inputs))[0]?.commandId;
+        assert.isDefined(commandId);
+        const after = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(masterRepository, saved, {
+              ...existing,
+              id: ScheduledTaskService.scheduledTaskIdForCommand(commandId!),
+              threadId: parentThreadId,
+              modelSelection: selected,
+              threadMode: "fresh_session",
+            }),
+          ),
+        );
+        const refused = yield* after.scheduleTask(scope, create).pipe(Effect.flip);
+        assert.equal(refused.code, "invalid_request");
+        assert.include(refused.message, "bindToCurrentThread:false");
+        const matching = yield* after.scheduleTask(scope, {
+          ...create,
+          target: { model: "caller" },
+        });
+        assert.deepEqual(matching.modelSelection, callerShell.modelSelection);
+      }),
+    );
+
+    it.effect("an outside client without a project default must name a provider", () =>
+      Effect.gen(function* () {
+        const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(service(masterRepository, saved, existing, undefined, { project: null })),
+        );
+        const input = { prompt: "Check builds", schedule, projectId };
+        const missing = yield* mcp
+          .scheduleTask(client, { ...input, target: { model: "daily" } })
+          .pipe(Effect.flip);
+        assert.equal(missing.code, "invalid_request");
+        assert.include(missing.message, "target.providerInstanceId");
+        const created = yield* mcp.scheduleTask(client, { ...input, target });
+        assert.deepEqual(created.modelSelection, selected);
+        const mode = yield* mcp
+          .scheduleTask(client, {
+            ...input,
+            target: {
+              providerInstanceId: codexInstanceId,
+              model: "caller",
+              options: [{ id: "_t3/session-mode", value: "unrestricted" }],
+            },
+          })
+          .pipe(Effect.flip);
+        assert.equal(mode.code, "runtime_mode_escalation_denied");
+      }),
+    );
+
+    it.effect("rejects unavailable providers, models and option values before saving", () =>
+      Effect.gen(function* () {
+        const saved = yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(service(masterRepository, saved)),
+        );
+        for (const [invalid, detail] of [
+          [{ providerInstanceId: ProviderInstanceId.make("missing") }, "not registered"],
+          [
+            { providerInstanceId: ProviderInstanceId.make("project-disabled") },
+            "disabled for project",
+          ],
+          [{ ...target, model: "missing" }, "not advertised"],
+          [{ ...target, options: [{ id: "effort", value: "invalid" }] }, "must be one of"],
+        ] as const) {
+          const refusal = yield* mcp
+            .updateScheduledTask(client, { scheduledTaskId: existing.id, target: invalid })
+            .pipe(Effect.flip);
+          assert.equal(refusal.code, "invalid_request");
+          assert.include(refusal.message, detail);
+        }
+        assert.deepEqual(yield* Ref.get(saved), []);
+      }),
+    );
 
     it.effect("starts from the project's default branch", () =>
       Effect.gen(function* () {

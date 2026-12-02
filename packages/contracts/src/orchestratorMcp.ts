@@ -817,17 +817,29 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
 });
 export type OrchestratorMcpCapabilitiesResult = typeof OrchestratorMcpCapabilitiesResult.Type;
 
+const scheduledTaskTarget = Schema.optional(
+  Schema.Struct({
+    providerInstanceId: OrchestratorMcpTarget.fields.providerInstanceId,
+    model: OrchestratorMcpTarget.fields.model,
+    options: OrchestratorMcpTarget.fields.options,
+  }).annotate({
+    description:
+      "Run model and options from orchestrator_capabilities. Omit to inherit your thread's selection (project default outside a thread) or keep the saved selection on update.",
+  }),
+);
+
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: OrchestratorMcpProjectTarget,
   prompt: OrchestratorMcpPrompt,
   schedule: OrchestratorMcpSchedule,
+  target: scheduledTaskTarget,
   title: Schema.optional(OrchestratorMcpTitle),
   enabled: Schema.optional(Schema.Boolean.annotate({ description: "Default true." })),
   bindToCurrentThread: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        "Post here, else new thread per run. Unset: true in own project, else false; updates keep it.",
+        "Post here. Defaults to true in your project when target is omitted. Updates keep the binding.",
     }),
   ),
   freshSession: Schema.optional(
@@ -857,6 +869,7 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
   enabled: Schema.Boolean,
   projectId: ProjectId,
   boundThreadId: Schema.NullOr(ThreadId),
+  modelSelection: Schema.optional(ModelSelection),
   freshSession: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
   nextRunAt: Schema.NullOr(IsoDateTime),
@@ -896,6 +909,7 @@ export type OrchestratorMcpListScheduledTasksResult =
 export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   scheduledTaskId: ScheduledTaskId,
+  target: scheduledTaskTarget,
   prompt: Schema.optional(OrchestratorMcpPrompt),
   title: Schema.optional(OrchestratorMcpTitle),
   schedule: Schema.optional(OrchestratorMcpSchedule),

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
+  OrchestratorMcpSaveScheduledTaskInput,
   OrchestratorMcpThreadWaitResult,
 } from "./orchestratorMcp.ts";
 
@@ -12,6 +13,20 @@ const decodeDelegateTaskResult = Schema.decodeUnknownSync(OrchestratorMcpDelegat
 const decodeThreadWaitResult = Schema.decodeUnknownSync(OrchestratorMcpThreadWaitResult);
 
 describe("orchestrator MCP contracts", () => {
+  it("decodes the same option overrides for scheduled task creates and updates", () => {
+    const decode = Schema.decodeUnknownSync(OrchestratorMcpSaveScheduledTaskInput);
+    const target = { providerInstanceId: "codex", model: "daily", options: { effort: "low" } };
+    for (const input of [
+      { prompt: "Check builds", schedule: { type: "interval", everyMs: 60_000 } },
+      { scheduledTaskId: "daily" },
+    ]) {
+      expect(decode({ ...input, target }).target).toEqual({
+        ...target,
+        options: [{ id: "effort", value: "low" }],
+      });
+    }
+  });
+
   it("decodes cross-provider delegated task requests and durable results", () => {
     const request = decodeDelegateTaskInput({
       task: "Inspect the workspace and report the result.",

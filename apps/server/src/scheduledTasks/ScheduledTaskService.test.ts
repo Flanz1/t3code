@@ -728,7 +728,7 @@ it.effect("a bound run follows its thread when promotion moves it mid-send", () 
 
 it.effect("a fresh-session task launches one thread, then starts each later run fresh in it", () =>
   Effect.gen(function* () {
-    const launches = yield* Ref.make(0);
+    const launches = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput["modelSelection"]>>([]);
     const sends = yield* Ref.make<Array<{ threadId: ThreadId; freshContext?: boolean }>>([]);
     const launched = ThreadId.make("thread:fresh-session-task");
     const layer = ScheduledTaskService.layer.pipe(
@@ -736,8 +736,8 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({
-            launch: () =>
-              Ref.update(launches, (n) => n + 1).pipe(
+            launch: (input) =>
+              Ref.update(launches, (models) => [...models, input.modelSelection]).pipe(
                 Effect.as({ threadId: launched, resumed: false } as never),
               ),
           }),
@@ -777,7 +777,11 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: ProjectId.make("project:test"),
         workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "daily",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
         runtimeMode: "full-access",
         interactionMode: "default",
       } as const;
@@ -791,6 +795,17 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
         threadMode: "fresh_session",
       });
       assert.equal(task.threadId, launched);
+      const stale = yield* service
+        .upsert(
+          {
+            ...input,
+            threadMode: "fresh_session",
+            modelSelection: { ...input.modelSelection, model: "other" },
+          },
+          { requireUnbound: true },
+        )
+        .pipe(Effect.flip);
+      assert.include(stale.message, "bound or deleted");
       assert.equal(task.threadMode, "fresh_session");
       // A client that predates thread modes sends neither; both stay.
       const legacy = yield* service.upsert({ ...input, threadId: null });
@@ -798,7 +813,7 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
       assert.equal(legacy.task.threadMode, "fresh_session");
       yield* service.runNow({ id: input.id });
 
-      assert.equal(yield* Ref.get(launches), 1);
+      assert.deepEqual(yield* Ref.get(launches), [input.modelSelection]);
       assert.deepEqual(yield* Ref.get(sends), [{ threadId: launched, freshContext: true }]);
       // Its thread stays in the old project, so moving the task leaves it for a new one.
       const moved = yield* service.upsert({
@@ -987,7 +1002,7 @@ it.effect("a first run whose thread was deleted before it bound removes the task
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
-it.effect.each(["recreated under the same id", "moved to another project"] as const)(
+it.effect.each(["recreated", "moved", "retargeted"] as const)(
   "a first run never binds its thread to a task %s",
   (change) =>
     Effect.gen(function* () {
@@ -1036,10 +1051,15 @@ it.effect.each(["recreated under the same id", "moved to another project"] as co
         yield* service.upsert(input);
         const run = yield* Effect.forkChild(service.runNow({ id: input.id }));
         yield* Deferred.await(launching);
-        if (change === "recreated under the same id") {
+        if (change === "recreated") {
           yield* service.delete({ id: input.id });
           yield* TestClock.adjust("1 second");
           yield* service.upsert(input);
+        } else if (change === "retargeted") {
+          yield* service.upsert(
+            { ...input, modelSelection: { ...input.modelSelection, model: "daily" } },
+            { requireUnbound: true },
+          );
         } else {
           yield* service.upsert({ ...input, projectId: ProjectId.make("project:moved") });
         }
