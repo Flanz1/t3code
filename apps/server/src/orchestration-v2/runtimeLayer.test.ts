@@ -15030,7 +15030,14 @@ const coordinatorTierTest = <E>(
       status: "completed" | "limited" | "interrupted",
       resetMinutes?: number,
     ) => Effect.Effect<void>;
-  }) => Effect.Effect<void, E, Orchestrator.OrchestratorV2 | ProjectionStore.ProjectionStoreV2>,
+  }) => Effect.Effect<
+    void,
+    E,
+    | Orchestrator.OrchestratorV2
+    | ProjectionReplay.ProjectionReplay
+    | ProjectionStore.ProjectionStoreV2
+    | SqlClient.SqlClient
+  >,
 ) => {
   let sweep: Effect.Effect<void> = Effect.void;
   const layerSettings = ServerSettings.layerTest({
@@ -15046,10 +15053,11 @@ const coordinatorTierTest = <E>(
     RuntimeLayer.layerEventSink,
     ProjectStore.layer,
     ProjectionStore.layer,
+    layerProjectionReplayTest,
   ).pipe(
     Layer.provide(McpSessionRegistryTestkit.layer),
     Layer.provide(McpProviderSessions.layer),
-    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provide(layerCheckpointStoreTest),
     Layer.provide(layerServerConfig),
     Layer.provide(layerSettings),
@@ -15378,4 +15386,68 @@ it.effect("a cancelled coordinator tier recovery stays cancelled", () =>
         assert.lengthOf(yield* runs, 1);
       }),
   ),
+);
+
+it.effect.each([
+  { name: "reports no reset", resets: [undefined, undefined], waitMinutes: 15 },
+  { name: "resets after another tier", resets: [60, 30], waitMinutes: 30 },
+  { name: "resets later than a re-armed wait", resets: [20, 90], waitMinutes: 20, rearm: true },
+])(
+  "shells show the coordinator tier's retry time when the provider $name",
+  ({ resets, waitMinutes, rearm }) =>
+    coordinatorTierTest(
+      { tiers: coordinatorTiers.slice(0, 2) },
+      ({ threadId, sweep, runs, finish, send }) =>
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const replay = yield* ProjectionReplay.ProjectionReplay;
+          const firstLimitAt = DateTime.toEpochMillis(yield* DateTime.now);
+          yield* finish("limited", resets[0]);
+          yield* sweep;
+          yield* finish("limited", resets[1]);
+          yield* sweep;
+          const shown = Effect.gen(function* () {
+            const projection = yield* orchestrator.getThreadProjection(threadId);
+            const armed = projection.thread.limitRecovery!;
+            assert.isTrue(armed.coordinatorTierRecovery);
+            assert.isTrue(armed.autoResume);
+            assert.equal(
+              ProjectionStore.threadShellFromProjection(projection).usageLimitResetAt,
+              armed.resetAt,
+            );
+            const listed = (yield* orchestrator.getShellSnapshot()).threads.find(
+              (thread) => thread.id === threadId,
+            )!;
+            assert.equal(listed.usageLimitResetAt, armed.resetAt);
+            const single = yield* orchestrator.getThreadShell(threadId);
+            assert.equal(single?.usageLimitResetAt, armed.resetAt);
+            return Date.parse(armed.resetAt);
+          });
+          const waitsUntil = yield* shown;
+          // A tier whose limit came first is ready first, unless its own reset is later.
+          const base = resets[0] === waitMinutes || resets[0] === undefined ? 0 : 31_000;
+          assert.closeTo(waitsUntil, firstLimitAt + base + waitMinutes * 60_000, 1_000);
+
+          if (rearm) {
+            // The ready tier is limited again before the resume, so the wait moves later.
+            yield* send("try-again");
+            yield* finish("limited", 45);
+            yield* sweep;
+            assert.isAbove(yield* shown, waitsUntil);
+          }
+          const beforeRestart = yield* shown;
+
+          // A restarted server has only the database: replay it and read it with a new store.
+          assert.isTrue((yield* replay.rebuild).valid);
+          const restarted = yield* ProjectionStore.ProjectionStoreV2.pipe(
+            Effect.flatMap((store) => store.getThreadShell(threadId)),
+            Effect.provide(
+              Layer.fresh(ProjectionStore.layer).pipe(Layer.provide(NodeCrypto.layer)),
+            ),
+          );
+          assert.equal(Date.parse(restarted!.usageLimitResetAt!), beforeRestart);
+          assert.equal(yield* shown, beforeRestart);
+          assert.isAbove((yield* runs).length, 1);
+        }),
+    ),
 );

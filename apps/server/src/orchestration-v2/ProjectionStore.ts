@@ -23,6 +23,7 @@ import {
   latestRootProviderFailure,
   latestUnheldRun,
   runRanAfter,
+  shownUsageLimitReset,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -2053,8 +2054,8 @@ export function threadShellFromProjection(
       activityRun === null ? null : orchestrationV2RunWorkStartedAt(activityRun),
     status: latestRun?.status ?? "idle",
     ...errorSummary,
-    usageLimitResetAt: shownLimitReset(
-      projection.thread,
+    usageLimitResetAt: shownUsageLimitReset(
+      projection.thread.limitRecovery,
       latestRun?.id ?? null,
       errorSummary.usageLimitResetAt,
     ),
@@ -2319,18 +2320,6 @@ function visibleItemCountForShell(input: {
   );
 }
 
-/** Clients match recovery against this, and a tier recovery can wait on another provider. */
-function shownLimitReset(
-  thread: OrchestrationV2AppThread,
-  latestRunId: RunId | null,
-  resetAt: OrchestrationV2ThreadShell["usageLimitResetAt"],
-) {
-  const recovery = thread.limitRecovery;
-  return recovery?.coordinatorTierRecovery && recovery.runId === latestRunId
-    ? recovery.resetAt
-    : resetAt;
-}
-
 function shellFromState(input: {
   readonly state: ShellThreadState;
   readonly visibleItemCount: number;
@@ -2388,10 +2377,10 @@ function shellFromState(input: {
     lastError: input.state.lastError,
     lastErrorClass: input.state.lastErrorClass,
     lastErrorCode: input.state.lastErrorCode,
-    usageLimitResetAt: shownLimitReset(
-      input.state.thread,
+    usageLimitResetAt: shownUsageLimitReset(
+      input.state.thread.limitRecovery,
       input.state.latestRunId,
-      input.state.usageLimitResetAt,
+      input.state.usageLimitResetAt ?? null,
     ),
     pendingRuntimeRequest: input.state.pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(input.state.thread.guestShare),

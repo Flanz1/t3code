@@ -330,6 +330,30 @@ describe("thread execution presentation", () => {
       lastErrorClass: "usage_limit",
     });
     expect(deriveResumableRunId(projection, deriveThreadRuntime(projection))).toBe(failed.id);
+    const tierResetAt = "2026-07-28T10:15:00.000Z";
+    const tierRecovery = {
+      coordinatorTierRecovery: true as const,
+      runId: failed.id,
+      resetAt: tierResetAt,
+      autoResume: true,
+      snooze: false,
+    };
+    // An open thread must show the tier's wait, whatever the failed provider reported.
+    for (const resetAt of [null, "2026-07-28T12:00:00.000Z"]) {
+      const limited = {
+        ...projection,
+        turnItems: [{ ...item, failure: { ...item.failure, resetAt } }],
+      };
+      const shown = (limitRecovery: typeof tierRecovery | null) =>
+        deriveThreadRuntime({ ...limited, thread: { ...limited.thread, limitRecovery } })
+          ?.usageLimitResetAt;
+      expect(shown(tierRecovery)).toBe(tierResetAt);
+      expect(shown({ ...tierRecovery, resetAt: "2026-07-28T10:45:00.000Z" })).toBe(
+        "2026-07-28T10:45:00.000Z",
+      );
+      expect(shown(null)).toBe(resetAt);
+      expect(shown({ ...tierRecovery, runId: queued.id })).toBe(resetAt);
+    }
     const cancelledQueued = {
       ...run("cancelled-queued", 3, "cancelled"),
       startedAt: null,
