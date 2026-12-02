@@ -116,6 +116,13 @@ const make = Effect.gen(function* () {
       turnItemRunId: run.id,
     });
     const failure = latestRootProviderFailure(run, turnItems);
+    // It resumes by itself on a model tier, so the launcher has nothing to do.
+    if (
+      failure?.class === "usage_limit" &&
+      (yield* engine.coordinatorTierResumes(event.threadId, run))
+    ) {
+      return;
+    }
     const recovery = launched.thread.limitRecovery;
     const preferences = yield* settings.getSettings;
     const resetMs =

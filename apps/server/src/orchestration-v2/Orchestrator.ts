@@ -465,6 +465,11 @@ export interface OrchestratorV2Shape {
   readonly dispatch: (
     command: OrchestrationV2ServerCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
+  /** Whether a usage-limited run is the coordinator's to resume on a model tier, now or later. */
+  readonly coordinatorTierResumes: (
+    threadId: ThreadId,
+    run: OrchestrationV2Run,
+  ) => Effect.Effect<boolean, OrchestratorProjectionError>;
   readonly autoArmLimitRecovery: (input: {
     readonly commandId: CommandId;
     readonly threadId: ThreadId;
@@ -18127,6 +18132,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    coordinatorTierResumes: Effect.fn("OrchestratorV2.coordinatorTierResumes")(
+      function* (threadId: ThreadId, run: OrchestrationV2Run) {
+        const thread = yield* projectionStore.getThread(threadId);
+        const recovery = thread.limitRecovery;
+        if (
+          thread.archivedAt !== null ||
+          thread.deletedAt !== null ||
+          thread.settledOverride === "settled" ||
+          thread.providerInstanceId !== run.providerInstanceId ||
+          (recovery?.runId === run.id && !recovery.autoResume) ||
+          (yield* projectionStore.hasRunInterruptRequest(threadId, run.id))
+        ) {
+          return false;
+        }
+        return (yield* coordinatorTier(thread, yield* DateTime.now)) !== undefined;
+      },
+      (effect, threadId) =>
+        effect.pipe(
+          Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+        ),
+    ),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
       return threadDispatch.withLock(
         input.threadId,
