@@ -156,6 +156,7 @@ const makeLayer = (
   const layerRecovery = UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        layerAdapters,
         Layer.succeed(Scheduler.Scheduler, {
           register: <E, R>(name: string, work: Effect.Effect<void, E, R>) =>
             Effect.gen(function* () {

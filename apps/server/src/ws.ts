@@ -11,6 +11,7 @@ import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { listAgentTools } from "./mcp/resolveAgentTools.ts";
+import { validateCoordinatorTiers } from "./mcp/OrchestratorMcpService.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
@@ -35,6 +36,7 @@ import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
+  ServerSettingsError,
   CommandId,
   authScopeResponse,
   AuthAccessStreamError,
@@ -2952,7 +2954,24 @@ export const layerWsRpc = (
                   Effect.provide(deviceHostContext),
                 )
               : undefined;
-            const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
+            const tiers = patch.coordinatorModelTiers;
+            const coordinatorModelTiers = tiers?.length
+              ? yield* validateCoordinatorTiers(tiers, yield* providerRegistry.getProviders).pipe(
+                  Effect.mapError(
+                    (error) =>
+                      new ServerSettingsError({
+                        settingsPath: config.settingsPath,
+                        operation: "normalize",
+                        validationMessage: error.message,
+                      }),
+                  ),
+                )
+              : tiers;
+            const nextPatch = {
+              ...patch,
+              ...(deviceHosts ? { deviceHosts } : {}),
+              ...(coordinatorModelTiers ? { coordinatorModelTiers } : {}),
+            };
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);

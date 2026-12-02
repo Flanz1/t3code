@@ -126,6 +126,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
+import {
+  chooseCoordinatorTier,
+  coordinatorRecoveryTime,
+  tierModelSelection,
+} from "./coordinatorModelTiers.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
   isCheckpointRestoreIsolated,
@@ -1100,6 +1105,19 @@ function followsCurrentConversation(
   );
 }
 
+/** Compaction and resumes of a cut-off turn stay on the conversation they act on. */
+function startsOnCoordinatorTier(
+  input: Parameters<typeof isBufferedProviderNotification>[0] &
+    Parameters<typeof isCompactionCommandMessage>[0],
+  restartContinuationOfRunId: RunId | undefined,
+): boolean {
+  return (
+    !isBufferedProviderNotification(input) &&
+    !isCompactionCommandMessage(input) &&
+    restartContinuationOfRunId === undefined
+  );
+}
+
 function queuedRunModelSelection(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "messages">,
   run: OrchestrationV2Run,
@@ -1752,6 +1770,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const messageIntake = yield* KeyedLock.make<ThreadId>();
   const nativeImportLocks = yield* KeyedLock.make<ProviderThreadId>();
+  const coordinatorTier = Effect.fn("Orchestrator.coordinatorTier")(
+    function* (thread: OrchestrationV2AppThread, now: DateTime.Utc) {
+      const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+      if (settings.coordinatorModelTiers.length === 0) return;
+      const project = yield* projects.getShell(thread.projectId);
+      if (Option.getOrNull(project)?.coordinatorThreadId !== thread.id) return;
+      return chooseCoordinatorTier(
+        settings,
+        thread.projectId,
+        yield* providerAdapters.list(),
+        yield* projectionStore.getProviderLimitResets(now),
+        DateTime.toEpochMillis(now),
+      );
+    },
+    (effect, thread) =>
+      effect.pipe(
+        Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: thread.id, cause })),
+      ),
+  );
   // Read once: the policy is fixed for the server's life, and dispatch takes it as an input.
   const { managedPolicy } = serverSettings;
   const runtimeModeCeiling: RuntimeModeCeiling | undefined =
@@ -2687,7 +2724,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
-      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      const tierNow = yield* DateTime.now;
+      const tier =
+        queuedMessage &&
+        startsOnCoordinatorTier(queuedMessage, storedQueuedRun.restartContinuationOfRunId)
+          ? yield* coordinatorTier(projection.thread, tierNow)
+          : undefined;
+      // The recovery worker resumes the cut-off run on the next tier before the queue moves on.
+      if (
+        tier &&
+        options?.userStarted !== true &&
+        usageLimitBlockedRun(projection.runs, projection.turnItems, null)?.providerInstanceId ===
+          projection.thread.providerInstanceId
+      ) {
+        return;
+      }
+      const modelSelection = tier
+        ? tierModelSelection(tier.tier)
+        : queuedRunModelSelection(projection, storedQueuedRun);
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
@@ -2695,6 +2749,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
       // A limited provider would fail and consume every waiting message.
       if (
+        !tier &&
         usageLimitHoldsQueue(
           projection,
           queuedRun.providerInstanceId,
@@ -5074,6 +5129,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
     }
+    let coordinatorTierRecovery = false;
     if (command.type === "thread.metadata.update" && command.limitRecovery != null) {
       const projection = yield* loadProjectionForCommand(
         command,
@@ -5083,6 +5139,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
       const failure = latestRootProviderFailure(run, projection.turnItems);
       const resetMs = Date.parse(command.limitRecovery.resetAt);
+      const existing = thread.limitRecovery;
+      const armed =
+        existing?.coordinatorTierRecovery && existing.runId === run?.id ? existing : undefined;
+      const tier = yield* coordinatorTier(thread, now);
+      coordinatorTierRecovery =
+        tier !== undefined &&
+        run != null &&
+        (armed?.resetAt === command.limitRecovery.resetAt ||
+          coordinatorRecoveryTime(
+            tier,
+            DateTime.toEpochMillis(run.completedAt ?? run.requestedAt),
+            DateTime.toEpochMillis(now),
+            armed?.resetAt,
+          ) === command.limitRecovery.resetAt);
       if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -5102,7 +5172,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         thread.archivedAt !== null ||
         run?.id !== command.limitRecovery.runId ||
         failure?.class !== "usage_limit" ||
-        failure.resetAt !== command.limitRecovery.resetAt ||
+        (!coordinatorTierRecovery && failure.resetAt !== command.limitRecovery.resetAt) ||
         resetMs <= DateTime.toEpochMillis(run.completedAt ?? run.requestedAt) ||
         projection.runtimeRequests.some((request) => request.status === "pending")
       ) {
@@ -5377,6 +5447,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? null
                 : {
                     ...command.limitRecovery,
+                    ...(coordinatorTierRecovery ? { coordinatorTierRecovery: true as const } : {}),
                     autoResume:
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
                     snooze: command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false,
@@ -7538,6 +7609,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    const tierNow = yield* DateTime.now;
+    const tier =
+      !projection.runs.some(isActiveRun) &&
+      startsOnCoordinatorTier({ role: "user", ...command }, command.restartContinuationOfRunId)
+        ? yield* coordinatorTier(projection.thread, tierNow)
+        : undefined;
+    // A person's or agent's message still runs, on the tier that resets first, so it is never lost.
+    if (
+      tier &&
+      command.usageLimitContinuationOfRunId !== undefined &&
+      tier.availableAt > DateTime.toEpochMillis(tierNow)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Coordinator tiers are usage limited until ${DateTime.formatIso(DateTime.makeUnsafe(tier.availableAt))}.`,
+      });
+    }
+    if (tier) {
+      command = {
+        ...command,
+        modelSelection: tierModelSelection(tier.tier),
+        ...(command.usageLimitContinuationOfRunId !== undefined
+          ? {
+              text: `Continuing on coordinator tier ${tier.index + 1} (${tier.tier.providerInstanceId} / ${tier.tier.model}) after ${projection.thread.providerInstanceId} reached its usage limit. Continue where you left off.`,
+            }
+          : {}),
+      };
+    }
     const activeProviderInstanceId = projection.providerThreads.find(
       (candidate) => candidate.id === projection.thread.activeProviderThreadId,
     )?.providerInstanceId;
@@ -7582,7 +7682,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !recovery?.autoResume ||
         recovery.requestId !== command.usageLimitRecoveryRequestId ||
         recovery.runId !== run.id ||
-        recovery.resetAt !== failure.resetAt ||
+        (recovery.coordinatorTierRecovery ? !tier : recovery.resetAt !== failure.resetAt) ||
+        (recovery.coordinatorTierRecovery &&
+          (yield* stopReachedRun(command, command.threadId, run.id))) ||
         Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -18042,7 +18144,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Stop or an explicit recovery choice can commit after the sweep reads its candidate.
           if (
             thread.limitRecovery?.runId === input.limitRecovery.runId &&
-            thread.limitRecovery.resetAt === input.limitRecovery.resetAt
+            (!thread.limitRecovery.autoResume ||
+              (thread.limitRecovery.resetAt === input.limitRecovery.resetAt &&
+                (thread.limitRecovery.coordinatorTierRecovery ||
+                  !(yield* coordinatorTier(thread, yield* DateTime.now)))))
           )
             return;
           const command = { type: "thread.metadata.update", ...input } as const;

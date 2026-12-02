@@ -5,6 +5,7 @@ import {
   isProviderAvailable,
   MessageId,
   type ModelSelection,
+  type CoordinatorModelTier,
   NodeId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
@@ -549,6 +550,53 @@ export const validateModelOptions = (
       )
     : Effect.succeed(normalized);
 };
+
+export const validateCoordinatorTiers = Effect.fn("validateCoordinatorTiers")(function* (
+  tiers: ReadonlyArray<CoordinatorModelTier>,
+  providers: ReadonlyArray<ServerProvider>,
+) {
+  const validateTier = Effect.fnUntraced(function* (tier: CoordinatorModelTier) {
+    const provider = providers.find(
+      (candidate) => candidate.instanceId === tier.providerInstanceId,
+    );
+    if (!provider)
+      return yield* failure(
+        "provider_unavailable",
+        `Provider instance ${tier.providerInstanceId} is not registered.`,
+      );
+    if (provider.models.length === 0)
+      return yield* failure(
+        "model_unavailable",
+        `Provider ${provider.instanceId} advertises no models.`,
+      );
+    const suffixed = antigravitySuffixedModel(provider, tier.model);
+    const model = suffixed?.model ?? tier.model;
+    yield* requireAdvertisedModel(provider, model);
+    const options =
+      tier.options === undefined
+        ? undefined
+        : Object.entries(tier.options).map(([id, value]) => ({ id, value }));
+    const normalized = yield* validateModelOptions(provider, model, options);
+    const selections = new Map(normalized?.map((option) => [option.id, option.value]));
+    if (suffixed && !selections.has(suffixed.thinking.id))
+      selections.set(suffixed.thinking.id, suffixed.thinking.value);
+    return {
+      providerInstanceId: tier.providerInstanceId,
+      model,
+      ...(selections.size > 0 || options !== undefined
+        ? { options: Object.fromEntries(selections) }
+        : {}),
+    };
+  });
+  return yield* Effect.forEach(tiers, (tier, index) =>
+    validateTier(tier).pipe(
+      // Settings shows the message beside the row this prefix names.
+      Effect.mapError((error) =>
+        failure(error.code, `coordinatorModelTiers[${index}]: ${error.message}`),
+      ),
+    ),
+  );
+});
 
 function taskStatusForRun(
   run: Pick<OrchestrationV2Run, "status" | "restartCancelledBackgroundWork"> | undefined,
