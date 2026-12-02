@@ -12,6 +12,12 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
+import {
+  chooseCoordinatorTier,
+  coordinatorRecoveryTime,
+  tierModelSelection,
+} from "./coordinatorModelTiers.ts";
+import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
 
@@ -20,36 +26,48 @@ export function limitRecoveryCommand(
   autoResume: boolean,
   nowMs: number,
   snooze = false,
+  tier?: NonNullable<ReturnType<typeof chooseCoordinatorTier>>,
 ): OrchestrationV2Command | null {
+  const completedMs = DateTime.toEpochMillis(thread.latestRunCompletedAt ?? thread.updatedAt);
   if (
     thread.status !== "failed" ||
     thread.lastErrorClass !== "usage_limit" ||
     !thread.latestRunId ||
-    !thread.usageLimitResetAt ||
+    (!tier && !thread.usageLimitResetAt) ||
     thread.archivedAt !== null ||
     thread.settledOverride === "settled" ||
     thread.pendingRuntimeRequest !== null
   )
     return null;
-  const resetMs = Date.parse(thread.usageLimitResetAt);
-  // An already-expired window reported with a fresh failure cannot start a retry loop.
-  if (
-    !Number.isFinite(resetMs) ||
-    resetMs <= DateTime.toEpochMillis(thread.latestRunCompletedAt ?? thread.updatedAt)
-  )
-    return null;
-  const identity = `${thread.id}:${thread.latestRunId}:${resetMs}`;
   const recovery = thread.limitRecovery;
-  if (recovery?.runId !== thread.latestRunId || recovery.resetAt !== thread.usageLimitResetAt) {
+  const sameRun = recovery != null && recovery.runId === thread.latestRunId;
+  if (tier && sameRun && !recovery.autoResume) return null;
+  const resetAt = tier
+    ? coordinatorRecoveryTime(
+        tier,
+        completedMs,
+        nowMs,
+        sameRun && recovery.coordinatorTierRecovery ? recovery.resetAt : undefined,
+      )
+    : thread.usageLimitResetAt;
+  if (!resetAt) return null;
+  const resetMs = Date.parse(resetAt);
+  // An already-expired window reported with a fresh failure cannot start a retry loop.
+  if (!Number.isFinite(resetMs) || resetMs <= completedMs) return null;
+  const identity = `${thread.id}:${thread.latestRunId}:${resetMs}`;
+  if (!sameRun || recovery.resetAt !== resetAt || (tier && !recovery.coordinatorTierRecovery)) {
     if (nowMs - resetMs > MAX_OVERDUE_ARM_MS) return null;
     if (!autoResume && (!snooze || resetMs <= nowMs)) return null;
     return {
       type: "thread.metadata.update",
-      commandId: CommandId.make(`limit-arm:${identity}`),
+      commandId: CommandId.make(
+        // Tier edits can return to an earlier time, which must not repeat its command id.
+        tier ? `limit-arm:${identity}:${recovery?.requestId ?? "first"}` : `limit-arm:${identity}`,
+      ),
       threadId: thread.id,
       limitRecovery: {
         runId: thread.latestRunId,
-        resetAt: thread.usageLimitResetAt,
+        resetAt,
         autoResume,
         snooze: snooze && resetMs > nowMs,
       },
@@ -68,6 +86,7 @@ export function limitRecoveryCommand(
     messageId: MessageId.make(`limit-resume:${deliveryIdentity}`),
     threadId: thread.id,
     usageLimitContinuationOfRunId: thread.latestRunId,
+    ...(tier ? { modelSelection: tierModelSelection(tier.tier) } : {}),
     ...(recovery.requestId === undefined
       ? {}
       : { usageLimitRecoveryRequestId: recovery.requestId }),
@@ -93,6 +112,7 @@ const makeSweep = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const adapters = yield* ProviderAdapterRegistryV2;
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
@@ -110,14 +130,32 @@ const makeSweep = Effect.gen(function* () {
       now,
       autoResume: preferences.autoResumeLimitedThreads,
       snooze: preferences.snoozeLimitedThreads,
+      includeCoordinators: preferences.coordinatorModelTiers.length > 0,
     });
+    const availability = candidates.some((thread) => thread.coordinatorProjectId !== undefined)
+      ? {
+          instances: yield* adapters.list(),
+          resets: yield* projections.getProviderLimitResets(now),
+        }
+      : undefined;
     let acted = false;
     for (const thread of candidates) {
+      const tier =
+        thread.coordinatorProjectId && availability
+          ? chooseCoordinatorTier(
+              preferences,
+              thread.coordinatorProjectId,
+              availability.instances,
+              availability.resets,
+              nowMs,
+            )
+          : undefined;
       const command = limitRecoveryCommand(
         thread,
-        preferences.autoResumeLimitedThreads,
+        tier !== undefined || preferences.autoResumeLimitedThreads,
         nowMs,
-        preferences.snoozeLimitedThreads,
+        tier === undefined && preferences.snoozeLimitedThreads,
+        tier,
       );
       if (command === null) continue;
       acted = true;

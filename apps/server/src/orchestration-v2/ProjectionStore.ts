@@ -6,6 +6,11 @@ import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { makeThreadFind } from "./ThreadFind.ts";
+import {
+  LIMIT_LOOKBACK_MS,
+  MIN_LIMIT_WINDOW_MS,
+  UNKNOWN_LIMIT_WINDOW_MS,
+} from "./coordinatorModelTiers.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
 import type {
@@ -18,6 +23,7 @@ import {
   latestRootProviderFailure,
   latestUnheldRun,
   runRanAfter,
+  shownUsageLimitReset,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -211,7 +217,7 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
->;
+> & { readonly coordinatorProjectId?: ProjectId };
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -697,7 +703,11 @@ export interface ProjectionStoreV2Shape {
     readonly now: DateTime.Utc;
     readonly autoResume: boolean;
     readonly snooze: boolean;
+    readonly includeCoordinators?: boolean;
   }) => Effect.Effect<ReadonlyArray<ProjectionLimitRecoveryCandidate>, ProjectionStoreV2Error>;
+  readonly getProviderLimitResets: (
+    now: DateTime.Utc,
+  ) => Effect.Effect<ReadonlyMap<ProviderInstanceId, number>, ProjectionStoreV2Error>;
   /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
@@ -1980,6 +1990,10 @@ export function threadShellFromProjection(
     runs,
     pullRequests: projection.thread.pullRequests,
   });
+  const errorSummary = threadErrorSummary(
+    latestRootProviderFailure(latestRun, projection.turnItems),
+    providerSession?.lastError ?? null,
+  );
   return {
     createdBy: projection.thread.createdBy,
     creationSource: projection.thread.creationSource,
@@ -2039,9 +2053,11 @@ export function threadShellFromProjection(
     activityRunStartedAt:
       activityRun === null ? null : orchestrationV2RunWorkStartedAt(activityRun),
     status: latestRun?.status ?? "idle",
-    ...threadErrorSummary(
-      latestRootProviderFailure(latestRun, projection.turnItems),
-      providerSession?.lastError ?? null,
+    ...errorSummary,
+    usageLimitResetAt: shownUsageLimitReset(
+      projection.thread.limitRecovery,
+      latestRun?.id ?? null,
+      errorSummary.usageLimitResetAt,
     ),
     pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(projection.thread.guestShare),
@@ -2361,7 +2377,11 @@ function shellFromState(input: {
     lastError: input.state.lastError,
     lastErrorClass: input.state.lastErrorClass,
     lastErrorCode: input.state.lastErrorCode,
-    usageLimitResetAt: input.state.usageLimitResetAt,
+    usageLimitResetAt: shownUsageLimitReset(
+      input.state.thread.limitRecovery,
+      input.state.latestRunId,
+      input.state.usageLimitResetAt ?? null,
+    ),
     pendingRuntimeRequest: input.state.pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(input.state.thread.guestShare),
     latestVisibleMessage: null,
@@ -5091,16 +5111,46 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ),
     );
 
+    const getProviderLimitResets = Effect.fn("ProjectionStore.getProviderLimitResets")(
+      function* (now: DateTime.Utc) {
+        const rows = yield* sql<{ instance: string; reset_ms: number }>`
+        SELECT instance, MAX(CASE WHEN reported_ms > failed_ms THEN MAX(reported_ms, failed_ms + ${MIN_LIMIT_WINDOW_MS})
+          ELSE failed_ms + ${UNKNOWN_LIMIT_WINDOW_MS} END) AS reset_ms
+        FROM (
+          SELECT r.provider_instance_id AS instance,
+            ROUND((julianday(COALESCE(r.completed_at, item.updated_at)) - 2440587.5) * 86400000) AS failed_ms,
+            ROUND((julianday(json_extract(item.payload_json, '$.failure.resetAt')) - 2440587.5) * 86400000) AS reported_ms
+          FROM orchestration_v2_projection_turn_items item
+          CROSS JOIN orchestration_v2_projection_runs r ON r.run_id = item.run_id
+          WHERE item.type = 'error' AND item.status = 'failed'
+            AND CASE WHEN json_valid(item.payload_json) THEN
+              json_extract(item.payload_json, '$.failure.class') = 'usage_limit' ELSE 0 END
+            AND item.updated_at >= ${DateTime.formatIso(DateTime.add(now, { milliseconds: -LIMIT_LOOKBACK_MS }))}
+            AND r.status = 'failed' AND item.node_id IS json_extract(r.payload_json, '$.rootNodeId')
+        ) GROUP BY instance HAVING reset_ms > ${DateTime.toEpochMillis(now)}
+      `;
+        return new Map(rows.map((row) => [ProviderInstanceId.make(row.instance), row.reset_ms]));
+      },
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
     const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
       function* (options: Parameters<ProjectionStoreV2Shape["getLimitRecoveryCandidates"]>[0]) {
+        const coordinator = options.includeCoordinators
+          ? sql`EXISTS (
+          SELECT 1 FROM projection_projects p WHERE p.project_id = t.project_id
+            AND p.coordinator_thread_id = t.thread_id AND p.deleted_at IS NULL
+        )`
+          : sql`0`;
         const rows = yield* sql<{
+          readonly coordinator: number;
           readonly payload_json: string;
           readonly run_id: string;
           readonly completed_at: string | null;
           readonly failure_payload_json: string;
           readonly last_error: string | null;
         }>`
-          SELECT t.payload_json, r.run_id, r.completed_at,
+          SELECT t.payload_json, r.run_id, r.completed_at, ${coordinator} AS coordinator,
             item.payload_json AS failure_payload_json,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
@@ -5151,7 +5201,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND json_valid(item.payload_json)
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
-            AND json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
+            AND ((
+              ${coordinator} AND r.provider_instance_id = t.provider_instance_id
+              AND (json_extract(t.payload_json, '$.limitRecovery.runId') IS NOT r.run_id
+                OR json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1)
+            ) OR (
+            json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
             AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
             AND (
               (
@@ -5186,6 +5241,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 )
               )
             )
+            ))
             AND NOT EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests request
               WHERE request.thread_id = t.thread_id AND request.status = 'pending'
@@ -5202,6 +5258,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           );
           if (summary.lastErrorClass !== "usage_limit") continue;
           candidates.push({
+            ...(row.coordinator ? { coordinatorProjectId: thread.projectId } : {}),
             id: thread.id,
             status: "failed",
             lastErrorClass: summary.lastErrorClass,
@@ -10300,6 +10357,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPlan: readOnReader(getPlan),
       getProviderControlContext: readOnReader(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
+      getProviderLimitResets: readOnReader(getProviderLimitResets),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       getUnreadableThreadIds: readOnReader(getUnreadableThreadIds),

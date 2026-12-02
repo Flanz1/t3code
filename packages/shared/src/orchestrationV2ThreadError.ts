@@ -1,4 +1,5 @@
 import type {
+  OrchestrationV2LimitRecovery,
   OrchestrationV2ProviderFailure,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
@@ -42,6 +43,17 @@ export function latestRootProviderFailureItem(
     }
   }
   return latest;
+}
+
+/** Clients match recovery against this, and a tier recovery can wait on another provider. */
+export function shownUsageLimitReset(
+  recovery: OrchestrationV2LimitRecovery | null | undefined,
+  latestRunId: OrchestrationV2Run["id"] | null,
+  resetAt: string | null,
+): string | null {
+  return recovery?.coordinatorTierRecovery && recovery.runId === latestRunId
+    ? recovery.resetAt
+    : resetAt;
 }
 
 export function threadErrorSummary(

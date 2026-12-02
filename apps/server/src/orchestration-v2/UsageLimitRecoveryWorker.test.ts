@@ -15,6 +15,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
+import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 
 it.effect("idle sweeps skip SQL until the next wake time or a relevant event", () =>
   Effect.gen(function* () {
@@ -26,6 +27,7 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
       Layer.provide(
         Layer.mergeAll(
           Scheduler.layer,
+          Layer.mock(ProviderAdapterRegistryV2)({}),
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getLimitRecoveryCandidates: () =>
               Clock.currentTimeMillis.pipe(
@@ -46,6 +48,7 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
             getSettings: Effect.succeed({
               autoResumeLimitedThreads: true,
               snoozeLimitedThreads: false,
+              coordinatorModelTiers: [],
             } as never),
             streamChanges: Stream.never,
           }),

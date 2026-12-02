@@ -3,6 +3,7 @@ import {
   latestRootProviderFailure,
   latestRootProviderFailureItem,
   latestUnheldRun,
+  shownUsageLimitReset,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -533,6 +534,7 @@ export function deriveThreadStructureRuntime(
     latestMatchingRun(projection, (run) => INTERRUPTIBLE_RUN_STATUSES.has(run.status))?.id ?? null;
   const failureItem = latestRootProviderFailureItem(latestRunProjection, projection.turnItems);
   const sessionError = providerSession?.lastError ?? null;
+  const errorSummary = threadErrorSummary(failureItem?.failure ?? null, sessionError);
   return {
     status: usageLimitedRun
       ? "failed"
@@ -546,7 +548,12 @@ export function deriveThreadStructureRuntime(
         : DateTime.formatIso(orchestrationV2RunWorkStartedAt(liveActivityRun)),
     providerInstanceId: projection.thread.providerInstanceId,
     providerName: providerSession?.driver ?? null,
-    ...threadErrorSummary(failureItem?.failure ?? null, sessionError),
+    ...errorSummary,
+    usageLimitResetAt: shownUsageLimitReset(
+      projection.thread.limitRecovery,
+      latestRunProjection?.id ?? null,
+      errorSummary.usageLimitResetAt,
+    ),
     lastErrorSource: threadErrorSource(failureItem, sessionError, projection),
   };
 }

@@ -458,6 +458,7 @@ export const layerProduction = Layer.mergeAll(
   UsageLimitRecoveryWorker.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
         ProjectionStore.layer,
         layerThreadManagementProvided,
         layerOrchestratorProvided,
