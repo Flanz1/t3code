@@ -13,7 +13,7 @@ import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
 } from "@t3tools/shared/usageLimits";
-import { GaugeIcon } from "lucide-react";
+import { GaugeIcon, HourglassIcon } from "lucide-react";
 import { useState } from "react";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { OpenAI } from "../Icons";
@@ -43,6 +43,19 @@ function parseEpochMs(isoDate: string | null): number | null {
   if (isoDate === null) return null;
   const parsed = Date.parse(isoDate);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+// A waiting coordinator retries at the recovery's own time, even when the failed provider gave none.
+function waitsForCoordinatorTier(
+  props: Pick<RecoveryProps, "runId" | "settled" | "requestPending" | "recovery">,
+) {
+  return (
+    !props.settled &&
+    !props.requestPending &&
+    props.recovery?.runId === props.runId &&
+    props.recovery.coordinatorTierRecovery === true &&
+    props.recovery.autoResume
+  );
 }
 
 function limitRecoveryScheduleState(
@@ -76,7 +89,11 @@ export function useUsageLimitRecoveryBannerItem(
   props: RecoveryProps | null,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem | null {
-  const displayAt = props === null ? null : limitRecoveryScheduleState(props).displayAt;
+  const displayAt =
+    props === null
+      ? null
+      : (limitRecoveryScheduleState(props).displayAt ??
+        (waitsForCoordinatorTier(props) ? (props.recovery?.resetAt ?? null) : null));
   const resetPassed = useDeadlinePassed(props === null ? null : parseEpochMs(props.resetAt));
   const displayPassed = useDeadlinePassed(parseEpochMs(displayAt));
   if (props === null) return null;
@@ -111,29 +128,51 @@ export function usageLimitRecoveryBannerItem(
           ? resolve(msg("Reset {time}", { time: formattedTime }))
           : resolve(msg("Resets {time}", { time: formattedTime }))
       : resolve(msg("Reset time unavailable; retry manually"));
+  // The server moves a limited coordinator to another model tier and retries at `recovery.resetAt`.
+  // The caller passes it as `resetAt`; a failed provider that gave no reset time must not hide it.
+  // Cancelling auto-resume ends the wait, so the usual copy returns.
+  let waitingDescription: string | null = null;
+  if (props.recovery && waitsForCoordinatorTier(props)) {
+    const retryAt = shownAt ?? props.recovery.resetAt;
+    const retryTime =
+      formattedTime ??
+      formatUpcomingTimestamp(retryAt, timestampFormat, undefined, undefined, resolve);
+    const retryDue =
+      shownAt === null ? (props.displayPassed ?? Date.parse(retryAt) <= Date.now()) : displayPassed;
+    waitingDescription = retryDue
+      ? resolve(msg("Retry due {time}", { time: retryTime }))
+      : resolve(msg("Retries {time}", { time: retryTime }));
+  }
+  const waiting = waitingDescription !== null;
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
-      variant: "warning",
+      variant: waiting ? "info" : "warning",
       group: "environment",
-      icon: <GaugeIcon />,
-      title: resolve(msg("Usage limit reached")),
-      description: resetDescription,
+      icon: waiting ? <HourglassIcon /> : <GaugeIcon />,
+      title: resolve(waiting ? msg("Waiting for a coordinator model") : msg("Usage limit reached")),
+      description: waitingDescription ?? resetDescription,
       actions: recoveryActions,
     };
   }
-  // OpenAI's partner guidelines specify this ChatGPT notice and its actions.
+  // OpenAI's partner guidelines specify this ChatGPT notice and its actions, which stay while a
+  // coordinator waits for another model.
+  const workspaceNotice = resolve(
+    msg("You've reached your workspace's limit for using your ChatGPT plan in other apps."),
+  );
   return {
     id: `usage-limit-recovery:${runId}`,
-    variant: "warning",
+    variant: waiting ? "info" : "warning",
     group: "environment",
-    icon: <OpenAI aria-hidden="true" />,
-    title: resolve(msg("ChatGPT usage limit reached")),
+    icon: waiting ? <HourglassIcon /> : <OpenAI aria-hidden="true" />,
+    title: resolve(
+      waiting ? msg("Waiting for a coordinator model") : msg("ChatGPT usage limit reached"),
+    ),
     description: workspaceLimit
-      ? resolve(
-          msg("You've reached your workspace's limit for using your ChatGPT plan in other apps."),
-        )
-      : resetDescription,
+      ? waitingDescription === null
+        ? workspaceNotice
+        : `${workspaceNotice} ${waitingDescription}`
+      : (waitingDescription ?? resetDescription),
     actions: (
       <>
         {recoveryActions}

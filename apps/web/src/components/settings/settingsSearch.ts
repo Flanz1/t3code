@@ -516,6 +516,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "coordinator-model-tiers",
+    title: msg("Coordinator model tiers"),
+    to: "/settings/threads",
+    searchTerms: [
+      msg("usage quota rate limit failover fallback switch model provider order priority"),
+    ],
+    environmentOnly: true,
+    scope: "environment-defaults",
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
