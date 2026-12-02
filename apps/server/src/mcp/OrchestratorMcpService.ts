@@ -2993,6 +2993,17 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
+      const callerProject = yield* projects
+        .getById(parent.thread.projectId)
+        .pipe(Effect.orElseSucceed(() => Option.none()));
+      if (
+        Option.exists(callerProject, (project) => project.coordinatorThreadId === parent.thread.id)
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "A project's coordinator thread does not delegate tasks. Launch a worker thread with t3_thread_launch instead.",
+        );
+      }
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId

@@ -44,6 +44,26 @@ describe("Codex runtime context", () => {
 });
 
 describe("Codex orchestration context", () => {
+  it.each([
+    ["coordinator", "## T3 Code Coordinator"],
+    ["worker", "## T3 Code Worker thread"],
+  ] as const)(
+    "adds a bounded %s section without changing other sections",
+    (orchestrationRole, heading) => {
+      const runtime = { model: "gpt-6.1-sol" };
+      const tools = { browser: true, device: true };
+      const baseline = buildCodexAdditionalContext(runtime, tools);
+      const { t3_code_orchestration_04: role, ...context } = buildCodexAdditionalContext(runtime, {
+        ...tools,
+        orchestrationRole,
+      });
+      NodeAssert.deepEqual(context, baseline);
+      NodeAssert.ok(role);
+      NodeAssert.ok(role.value.startsWith(heading));
+      NodeAssert.ok(Buffer.byteLength(role.value) < CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES);
+    },
+  );
+
   it("routes subagents native first, delegate_task for the rest", () => {
     const orchestration = Object.entries(buildCodexAdditionalContext({ model: "gpt-6.1-sol" }))
       .filter(([key]) => key.startsWith("t3_code_orchestration_"))

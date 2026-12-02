@@ -9,6 +9,30 @@ import {
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
 
+describe("ACP role instructions", () => {
+  it("adds role instructions on the first prompt and when the role changes", () => {
+    const prompt = "Fix cache export.";
+    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
+    const coordinator = { ...state, orchestrationRole: "coordinator" } as const;
+    const worker = { ...state, orchestrationRole: "worker" } as const;
+    const baseline = t3AcpPromptWithInstructions({ prompt, state });
+    const coordinatorPrompt = t3AcpPromptWithInstructions({ prompt, state: coordinator });
+    assert.notInclude(baseline, "## T3 Code Coordinator");
+    assert.notInclude(baseline, "## T3 Code Worker thread");
+    assert.include(coordinatorPrompt, "## T3 Code Coordinator");
+    assert.notInclude(coordinatorPrompt, "## T3 Code Worker thread");
+    assert.include(
+      t3AcpPromptWithInstructions({ prompt, state: worker, previousState: coordinator }),
+      "## T3 Code Worker thread",
+    );
+    assert.equal(
+      t3AcpPromptWithInstructions({ prompt, state: worker, previousState: worker }),
+      prompt,
+    );
+    assert.equal(t3AcpPromptWithInstructions({ prompt, state, previousState: worker }), baseline);
+  });
+});
+
 describe("T3 device instructions", () => {
   it("route device work through device_open and give Claude the line that loads the tools", () => {
     for (const intent of ["`device_list`", "`device_open`", "`agent-device`", "ssh", "`hostId`"]) {

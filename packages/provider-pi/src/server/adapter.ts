@@ -548,6 +548,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
             environment: { ...options.environment, T3CODE_THREAD_ID: input.threadId },
             mcpSession,
+            orchestrationRole: yield* mcpSession?.orchestrationRole ?? Effect.undefined,
             extensionPath,
             sessionPath,
             runtimeMode: input.runtimePolicy.runtimeMode,

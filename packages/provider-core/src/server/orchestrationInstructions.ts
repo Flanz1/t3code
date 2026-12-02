@@ -1,6 +1,30 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
+export type T3OrchestrationRole = "coordinator" | "worker";
+
+const T3_ORCHESTRATION_ROLE_INSTRUCTIONS = {
+  coordinator: `## T3 Code Coordinator
+
+Plan and break down the user's work, track workers, triage results, and summarize for the user. This role overrides the general orchestration guidance on launching threads and subagents. Implement directly only for trivial changes or when explicitly asked.
+
+- In this role, launch implementation workers without a separate thread request. Use \`t3_thread_launch\` with \`workspaceStrategy: { type: "worktree", ... }\`, explicit \`modelSelection\`, and a brief with scope, base, and verification. Omit \`delegatedFrom\` for same-machine launches.
+- Check progress with \`t3_thread_read\` and cite each thread by its \`link\`. Once a worker's work is complete, settle it via \`t3_thread_organize\` with \`action: "settle"\`.
+- Leave all subagents and code reviews to workers. Never use native subagent tools or \`delegate_task\` from this thread.
+- Follow repository-specific rules and model choices in \`AGENTS.md\`, \`CLAUDE.md\`, and \`.claude/agents/\` when present.`,
+  worker: `## T3 Code Worker thread
+
+Carry out the brief within your assigned scope and worktree. Verify your changes with relevant tests and checks. Report back concisely with Branch / Base / SHA | Changed | Verified | Unresolved.
+
+- You can spawn subagents and use \`delegate_task\` for read-only code review in your own lineage.
+- Stay on your assigned branch. Never commit to the default branch. Push or open a PR only when requested or required by repository instructions.
+- Follow repository-specific rules and model choices in \`AGENTS.md\`, \`CLAUDE.md\`, and \`.claude/agents/\` when present.`,
+} satisfies Record<T3OrchestrationRole, string>;
+
+export function t3OrchestrationRoleInstructions(role: T3OrchestrationRole | undefined) {
+  return role === undefined ? undefined : T3_ORCHESTRATION_ROLE_INSTRUCTIONS[role];
+}
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
   `## T3 Code orchestration
@@ -81,6 +105,7 @@ export interface T3AcpInstructionState {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
+  readonly orchestrationRole?: T3OrchestrationRole | undefined;
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
@@ -95,7 +120,8 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
-    input.previousState.toolExposure === input.state.toolExposure
+    input.previousState.toolExposure === input.state.toolExposure &&
+    input.previousState.orchestrationRole === input.state.orchestrationRole
   ) {
     return input.prompt;
   }
@@ -107,7 +133,7 @@ export function t3AcpPromptWithInstructions(input: {
       ? [
           T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
-          T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          orchestrationInstructions(false, input.state.orchestrationRole).trim(),
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
@@ -118,10 +144,14 @@ export function t3AcpPromptWithInstructions(input: {
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (hasDeviceTools: boolean) =>
-  hasDeviceTools
-    ? `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n`
-    : T3_CODE_ORCHESTRATION_INSTRUCTIONS;
+const orchestrationInstructions = (hasDeviceTools: boolean, role?: T3OrchestrationRole) => {
+  const roleInstructions = t3OrchestrationRoleInstructions(role);
+  return (
+    T3_CODE_ORCHESTRATION_INSTRUCTIONS +
+    (roleInstructions === undefined ? "" : `\n${roleInstructions}\n`) +
+    (hasDeviceTools ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n` : "")
+  );
+};
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
   return `<t3_code_orchestration_instructions>${instructions.trim()}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
@@ -134,6 +164,8 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  readonly orchestrationRole?: T3OrchestrationRole | undefined;
+  readonly deliveredOrchestrationRole?: T3OrchestrationRole | undefined;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -141,10 +173,13 @@ export function t3OrchestrationPrompt(input: {
   if (!input.hasT3Mcp) return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
-      ? orchestrationInstructions(input.hasDeviceTools)
+      ? orchestrationInstructions(input.hasDeviceTools, input.orchestrationRole)
       : input.hasDeviceTools && !input.deviceInstructionsDelivered
         ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
+    input.orchestrationDelivered && input.orchestrationRole !== input.deliveredOrchestrationRole
+      ? t3OrchestrationRoleInstructions(input.orchestrationRole)
+      : undefined,
     input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
   ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
   return instructions.length === 0
@@ -155,6 +190,7 @@ export function t3OrchestrationPrompt(input: {
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   hasDeviceTools: boolean,
+  role?: T3OrchestrationRole,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools, role) : undefined;
 }
