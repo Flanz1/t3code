@@ -4345,6 +4345,11 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
       attachments: Schema.Array(ChatAttachment),
     }),
   ),
+  /**
+   * Make the thread its project's coordinator before its first run starts. A live coordinator is
+   * kept, and the thread then launches as an ordinary one. Older servers ignore this.
+   */
+  makeCoordinator: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2ThreadLaunchInput = typeof OrchestrationV2ThreadLaunchInput.Type;
 
@@ -4354,6 +4359,8 @@ export const OrchestrationV2ThreadLaunchResult = Schema.Struct({
   resumed: Schema.Boolean,
   /** The initial message's commit sequence. Older servers omit it. */
   sequence: Schema.optionalKey(NonNegativeInt),
+  /** Answers `makeCoordinator`; a server that does not know it omits this. */
+  coordinator: Schema.optionalKey(Schema.Literals(["assigned", "not-assigned", "failed"])),
 });
 export type OrchestrationV2ThreadLaunchResult = typeof OrchestrationV2ThreadLaunchResult.Type;
 

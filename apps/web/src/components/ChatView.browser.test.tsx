@@ -34,6 +34,7 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "~/diffPanelStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import stylesheet from "~/index.css?inline";
+import { markCoordinatorDraft, peekCoordinatorDraftProject } from "~/lib/coordinatorDrafts";
 import { environmentContextRecord } from "~/lib/composerContextRecords";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { usePromptStashStore } from "~/promptStashStore";
@@ -1496,3 +1497,64 @@ it("picking /clear while editing a queued message does not arm a fresh session",
     .element(page.getByText("Your next message starts a fresh session"))
     .not.toBeInTheDocument();
 });
+
+it.each(["newer", "older"] as const)(
+  "a coordinator draft's first send on a %s server makes one coordinator change",
+  async (server) => {
+    using _environment = installFakeEnvironment([]);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const draftId = DraftId.make(`draft-coordinator-${server}`);
+    const threadId = ThreadId.make(`thread-coordinator-${server}`);
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, { threadId });
+    const threadRef = scopeThreadRef(ENVIRONMENT_ID, threadId);
+    markCoordinatorDraft(threadRef, PROJECT_ID);
+    const calls: Array<{ readonly method: string; readonly input: unknown }> = [];
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input: never) => {
+      calls.push({ method: "launch", input });
+      return Effect.succeed({
+        threadId,
+        projection: {},
+        resumed: false,
+        ...(server === "newer" ? { coordinator: "assigned" } : {}),
+      });
+    });
+    using _mutate = answerRpc(WS_METHODS.projectsMutate, (input: never) => {
+      calls.push({ method: "mutate", input });
+      return Effect.succeed({ id: PROJECT_ID });
+    });
+    const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const editor = page.getByTestId("composer-editor");
+    await expect.element(editor).toBeVisible();
+    await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+    await userEvent.click(editor);
+    await insertText("Coordinate");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() => expect(peekCoordinatorDraftProject(threadRef)).toBeNull());
+    expect(calls[0]).toMatchObject({ method: "launch", input: { makeCoordinator: true } });
+    expect(calls.slice(1)).toEqual(
+      server === "newer"
+        ? []
+        : [
+            {
+              method: "mutate",
+              input: expect.objectContaining({
+                type: "project.update",
+                projectId: PROJECT_ID,
+                coordinatorThreadId: threadId,
+              }),
+            },
+          ],
+    );
+  },
+);

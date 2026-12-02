@@ -308,6 +308,42 @@ describe("V2 environment commands", () => {
     }).pipe(Effect.provide(layerTestRandom)),
   );
 
+  it.effect("asks the launch to make the thread its project's coordinator only when told to", () =>
+    Effect.gen(function* () {
+      const launches: OrchestrationV2ThreadLaunchInput[] = [];
+      const supervisor = yield* makeSupervisor({ commands: [], projects: [], launches });
+      for (const makeCoordinator of [true, false]) {
+        yield* startThreadTurn({
+          commandId: CommandId.make(`launch-coordinator-${makeCoordinator}`),
+          threadId: v2ThreadId,
+          message: {
+            messageId: MessageId.make("message-coordinator"),
+            role: "user",
+            text: "Coordinate",
+            attachments: [],
+          },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          bootstrap: {
+            makeCoordinator,
+            createThread: {
+              projectId: ProjectId.make("project-1"),
+              title: "Thread",
+              modelSelection: v2Projection.thread.modelSelection,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              createdAt: "2026-06-20T00:00:00.000Z",
+            },
+          },
+        }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+      }
+      expect(launches[0]?.makeCoordinator).toBe(true);
+      expect(launches[1]).not.toHaveProperty("makeCoordinator");
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
   it.effect("sends title seed and delivery intent without fetching the full projection", () =>
     Effect.gen(function* () {
       const commands: OrchestrationV2Command[] = [];

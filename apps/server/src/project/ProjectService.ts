@@ -63,6 +63,8 @@ export interface ProjectUpdateInput extends ProjectUpdatePayload {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
   readonly coordinatorThreadId?: ThreadId | null;
+  /** Changes nothing while the project's coordinator is a thread neither archived nor deleted. */
+  readonly keepLiveCoordinator?: boolean;
   /** Added to, and removed by path from, the list the project has when the update commits. */
   readonly trackFolders?: ReadonlyArray<ProjectTrackedFolder> | undefined;
   readonly untrackFolders?: ReadonlyArray<string> | undefined;
@@ -672,6 +674,21 @@ export const make = Effect.gen(function* () {
         command,
         Effect.fnUntraced(function* (current) {
           if (current === undefined || current.deletedAt !== null) return command;
+          const coordinator = current.coordinatorThreadId;
+          if (input.keepLiveCoordinator === true && coordinator !== null) {
+            const shell = yield* threadProjections.getThreadShell(coordinator).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProjectOperationError({
+                    operation: "list-threads",
+                    projectId: input.projectId,
+                    cause,
+                  }),
+              ),
+            );
+            if (shell !== null && shell.archivedAt === null && shell.deletedAt === null)
+              return null;
+          }
           const root = command.workspaceRoot ?? current.workspaceRoot;
           // Moving the project's folder re-checks the folders it keeps tracking.
           const untracked = new Set(

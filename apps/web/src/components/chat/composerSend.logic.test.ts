@@ -8,6 +8,7 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import {
   approvalRedirectNotice,
   composerDraftContentChanged,
+  coordinatorStartFollowUp,
   loadBalancingSendWarning,
   multipleModelSendBlock,
   referencedThreadContexts,
@@ -164,5 +165,25 @@ describe("approvalRedirectNotice", () => {
   it("stays quiet when the decline failed or the user left the thread", () => {
     expect(approvalRedirectNotice({ ...settled, declined: false })).toBeNull();
     expect(approvalRedirectNotice(settled)).toBeNull();
+  });
+});
+
+describe("coordinatorStartFollowUp", () => {
+  const followUp = (startResult: object, projectHasCoordinator = false, makeCoordinator = true) =>
+    coordinatorStartFollowUp({ makeCoordinator, startResult, projectHasCoordinator });
+
+  it("leaves the project alone when a newer server answered", () => {
+    expect(followUp({ coordinator: "assigned" })).toBe("none");
+    expect(followUp({ coordinator: "not-assigned" })).toBe("none");
+    expect(followUp({ coordinator: "failed" })).toBe("warn");
+  });
+
+  it("updates the project itself on an older server unless it has a coordinator", () => {
+    expect(followUp({ sequence: 1 })).toBe("update-project");
+    expect(followUp({ sequence: 1 }, true)).toBe("none");
+  });
+
+  it("does nothing for a draft that moved to another project", () => {
+    expect(followUp({ sequence: 1 }, false, false)).toBe("none");
   });
 });

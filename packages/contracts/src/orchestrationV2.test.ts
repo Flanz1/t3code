@@ -754,3 +754,45 @@ describe("withMessageSenderNote", () => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
   });
 });
+
+describe("coordinator launch compatibility", () => {
+  const { input, output } = OrchestrationV2RpcSchemas.launchThread;
+  const decodeInput = Schema.decodeUnknownSync(Schema.toCodecJson(input));
+  const launch = {
+    commandId: "command",
+    projectId: "project",
+    title: "Coordinator",
+    modelSelection: { instanceId: "codex", model: "gpt-5" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    workspaceStrategy: { type: "root" },
+  };
+
+  it("accepts launches with and without the coordinator flag", () => {
+    expect(decodeInput(launch).makeCoordinator).toBeUndefined();
+    expect(decodeInput({ ...launch, makeCoordinator: true }).makeCoordinator).toBe(true);
+  });
+
+  it("lets an older server ignore the flag", () => {
+    const { makeCoordinator: _added, ...olderFields } = input.fields;
+    const decodeOlder: (value: unknown) => object = Schema.decodeUnknownSync(
+      Schema.toCodecJson(Schema.Struct(olderFields)),
+    );
+    const payload: unknown = {
+      ...launch,
+      makeCoordinator: true,
+    };
+    expect(decodeOlder(payload)).not.toHaveProperty("makeCoordinator");
+  });
+
+  it("reads results from older and newer servers", () => {
+    // The projection is unrelated to this field and large, so it is left out.
+    const { projection: _projection, ...fields } = output.fields;
+    const decode = Schema.decodeUnknownSync(Schema.Struct(fields));
+    const older = { threadId: "thread", resumed: false };
+    expect(decode(older)).not.toHaveProperty("coordinator");
+    for (const coordinator of ["assigned", "not-assigned", "failed"]) {
+      expect(decode({ ...older, coordinator }).coordinator).toBe(coordinator);
+    }
+  });
+});
