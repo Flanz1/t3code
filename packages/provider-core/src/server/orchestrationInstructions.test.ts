@@ -53,8 +53,10 @@ describe("role instructions for prompt-prepending and system-prompt providers", 
   });
 
   it("reach OpenCode-style system prompts only for a role, leaving the baseline unchanged", () => {
-    const baseline = t3OrchestrationSystemPrompt(true, false);
-    assert.equal(t3OrchestrationSystemPrompt(true, false, undefined), baseline);
+    assert.equal(
+      t3OrchestrationSystemPrompt(true, false, undefined),
+      T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+    );
     assert.include(
       t3OrchestrationSystemPrompt(true, false, "coordinator"),
       "## T3 Code Coordinator",
