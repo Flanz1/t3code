@@ -24,10 +24,11 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
 import { render, stubGlobal } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
 
-function header(title: string) {
+function header(title: string, settle: { onSettleThread?: () => void } = {}) {
   return (
     <>
       <ChatHeader
+        {...settle}
         activeThreadEnvironmentId={EnvironmentId.make("environment")}
         activeThreadId={ThreadId.make("thread")}
         activeThreadTitle={title}
@@ -102,4 +103,16 @@ it("keeps the Escape that cancels a rename from also reaching window shortcuts",
   await expect.element(input).not.toBeInTheDocument();
   expect(persisted.title).toBe("New thread");
   expect(windowEscapes).toEqual([true]);
+});
+
+it("settles the open thread from the header button, which is absent when it cannot settle", async () => {
+  const onSettleThread = vi.fn();
+  await using screen = await render(header("New thread", { onSettleThread }));
+  await screen.getByRole("button", { name: "Resolve thread" }).click();
+  expect(onSettleThread).toHaveBeenCalledOnce();
+
+  await screen.rerender(header("New thread"));
+  await expect
+    .element(screen.getByRole("button", { name: "Resolve thread" }))
+    .not.toBeInTheDocument();
 });

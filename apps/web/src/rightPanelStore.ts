@@ -30,6 +30,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "project-threads",
+  "project-scheduled",
   "issue",
   "thread",
   "linked-thread",
@@ -91,6 +92,7 @@ export type RightPanelSurface =
   | { id: "pull-requests"; kind: "pull-requests" }
   /** The panel thread's project's other threads; the project is implied by the thread, like `diff`. */
   | { id: "project-threads"; kind: "project-threads" }
+  | { id: "project-scheduled"; kind: "project-scheduled" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -307,6 +309,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "project-threads":
       return { id: "project-threads", kind };
+    case "project-scheduled":
+      return { id: "project-scheduled", kind };
     case "device":
       return { id: "device", kind };
   }
@@ -688,7 +692,12 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
-                    if (surface.kind === "project-threads") return [singletonSurface(surface.kind)];
+                    if (
+                      surface.kind === "project-threads" ||
+                      surface.kind === "project-scheduled"
+                    ) {
+                      return [singletonSurface(surface.kind)];
+                    }
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||

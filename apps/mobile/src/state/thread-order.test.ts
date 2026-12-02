@@ -14,6 +14,11 @@ import {
 import { environmentServerConfigsAtom } from "./server";
 import { steadyNavigationThreadShellsAtom } from "./threads";
 
+vi.mock("./projects", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const empty = { projectsWithoutScheduledTab: new Set(), boundThreadKeys: new Set() };
+  return { scheduledListingAtom: Atom.make(empty).pipe(Atom.keepAlive) };
+});
 vi.mock("./atom-registry", async () => {
   const { AtomRegistry } = await import("effect/reactivity");
   return { appAtomRegistry: AtomRegistry.make() };

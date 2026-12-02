@@ -168,6 +168,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "project-threads");
   };
   const addProjectThreadsSurfaceStable = useStableCallback(addProjectThreadsSurface);
+  const addProjectScheduledSurface = () => {
+    if (!activeThreadRef || !projectThreadsSurfaceAvailable) return;
+    useRightPanelStore.getState().open(activeThreadRef, "project-scheduled");
+  };
+  const addProjectScheduledSurfaceStable = useStableCallback(addProjectScheduledSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (!deviceState.onboardingCompleted || deviceState.hostStatus === "disabled") {
@@ -356,6 +361,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addProjectThreadsSurfaceStable,
+    addProjectScheduledSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,
