@@ -6,6 +6,8 @@ import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   t3CodeOrchestrationSections,
+  t3OrchestrationRoleInstructions,
+  type T3OrchestrationRole,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
@@ -15,6 +17,7 @@ export interface T3CodeToolAvailability {
   readonly browser: boolean;
   readonly device: boolean;
   readonly nativeSubagents?: boolean;
+  readonly orchestrationRole?: T3OrchestrationRole | undefined;
 }
 
 const normalizeAvailability = (
@@ -45,10 +48,12 @@ export function buildCodexAdditionalContext(
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
   const tools = toolInstructions(availability);
+  const sections = t3CodeOrchestrationSections(availability.nativeSubagents);
+  const role = t3OrchestrationRoleInstructions(availability.orchestrationRole);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents).map((section, index) => [
+      (role === undefined ? sections : [...sections, role]).map((section, index) => [
         `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
         { kind: "application" as const, value: section },
       ]),

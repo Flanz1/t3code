@@ -1507,6 +1507,21 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  // The coordinator launches worker threads; delegating from it would hide work in its lineage.
+  const refuseCoordinatorDelegation = Effect.fn(
+    "OrchestratorMcpService.refuseCoordinatorDelegation",
+  )(function* (threadId: ThreadId, projectId: ProjectId) {
+    const project = yield* projects
+      .getById(projectId)
+      .pipe(Effect.orElseSucceed(() => Option.none()));
+    if (Option.exists(project, (row) => row.coordinatorThreadId === threadId)) {
+      return yield* failure(
+        "invalid_request",
+        "A project's coordinator thread does not delegate tasks. Launch a worker thread with t3_thread_launch instead.",
+      );
+    }
+  });
+
   const loadThreadCaller = Effect.fn("OrchestratorMcpService.loadThreadCaller")(function* (
     scope: McpInvocationScope,
     operation: string,
@@ -2984,6 +2999,12 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        const callerShell = yield* threadManagement
+          .getThreadShell(scope.thread.threadId)
+          .pipe(Effect.mapError(threadManagementFailure));
+        if (callerShell !== null) {
+          yield* refuseCoordinatorDelegation(callerShell.id, callerShell.projectId);
+        }
         // The task's child runs as an ordinary thread there; this thread keeps the task.
         const { taskId } = yield* remoteDelegation.delegate(scope, {
           ...input,
@@ -2995,6 +3016,7 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
+      yield* refuseCoordinatorDelegation(parent.thread.id, parent.thread.projectId);
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
