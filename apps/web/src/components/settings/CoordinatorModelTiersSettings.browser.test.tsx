@@ -49,6 +49,7 @@ const state = vi.hoisted(() => ({
   providers: [] as ReadonlyArray<ServerProvider>,
   providerInstances: {} as Record<string, { driver: string; enabled?: boolean }>,
   mixed: false,
+  targets: 1,
   updateSettings: vi.fn<
     (
       patch: ScopedSettingsPatch,
@@ -74,6 +75,7 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
   ...(await original()),
   useSettingsScope: (() => ({
     environment: { environmentId: ENVIRONMENT_ID, serverConfig: {} },
+    targets: Array.from({ length: state.targets }, (_, index) => ({ environmentId: index })),
   })) as never,
 }));
 vi.mock(import("../../state/environments"), async (original) => ({
@@ -109,6 +111,7 @@ const content = () => render(<CoordinatorModelTiersRow />, { router: false });
 function reset() {
   state.tiers = [];
   state.mixed = false;
+  state.targets = 1;
   state.providerInstances = {};
   state.providers = [provider(codex, "codex", "Codex"), provider(claude, "claudeAgent", "Claude")];
   // A save shows up in settings the way the server pushes it back.
@@ -157,6 +160,8 @@ describe("CoordinatorModelTiersRow", () => {
     await userEvent.keyboard(" ");
 
     expect(lastPatch()).toEqual([tier(claude, "claudeAgent-two"), tier(codex, "codex-one")]);
+    // Screen readers hear positions, not the rows' internal ids.
+    await expect.element(page.getByText("Tier 1 moved to position 2.")).toBeInTheDocument();
   });
 
   it("starts the model and its options over when another provider is picked", async () => {
@@ -207,6 +212,44 @@ describe("CoordinatorModelTiersRow", () => {
     // The rejected second tier is still on screen to fix or remove.
     await expect.element(page.getByRole("button", { name: "Model for tier 2" })).toBeVisible();
     expect(state.updateSettings.mock.lastCall?.[1]?.inlineFailure).toBe(true);
+  });
+
+  it("ignores a rejection from a save that a newer one replaced", async () => {
+    reset();
+    state.tiers = [tier(codex, "codex-one")];
+    await using _screen = await content();
+    const rejections: Array<() => void> = [];
+    state.updateSettings.mockImplementation((_patch, options) => {
+      rejections.push(() => options?.onFailed?.([{ label: "Desk", message: "Rejected." }]));
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+    rejections[0]!();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+
+    rejections[1]!();
+    await expect.element(page.getByRole("alert")).toHaveTextContent("Rejected.");
+  });
+
+  it("names the environment that rejected a save the others accepted", async () => {
+    reset();
+    state.targets = 2;
+    state.mixed = true;
+    state.tiers = [tier(codex, "codex-one")];
+    await using _screen = await content();
+    state.updateSettings.mockImplementation((_patch, options) => {
+      options?.onFailed?.([
+        { label: "Laptop", message: "coordinatorModelTiers[0]: Not registered." },
+      ]);
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Clear coordinator model tiers" }));
+
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Could not save on Laptop: Not registered.");
+    await expect.element(page.getByText(/have different tiers/)).toBeVisible();
   });
 
   it("asks for one environment when they disagree", async () => {

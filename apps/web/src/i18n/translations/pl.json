@@ -13313,7 +13313,6 @@
   "6337de8d2f6c0781": "Gdy dostawca wątku koordynatora osiągnie limit użycia, wątek przechodzi na pierwszy model z tej listy, który ma jeszcze limit. Każde środowisko ma własną listę.",
   "48ace0262ea8a1a2": "Wyczyść poziomy modeli koordynatora",
   "c7c7676a2608fb66": "Wyczyść listę i wyłącz przełączanie",
-  "e2ba8c47a3d9b697": "Poziomy modeli koordynatora, pierwszy jest próbowany jako pierwszy",
   "d169bc314f1158cc": "{provider} nie jest skonfigurowany w tym środowisku. Przełączanie pomija ten poziom.",
   "ebf51cc508278154": "{provider} jest wyłączony lub niedostępny, więc przełączanie może pominąć ten poziom.",
   "44cc341569b1bc9a": "{provider} nie oferuje już modelu {model}. Wybierz inny model lub usuń ten poziom, aby zapisać inne zmiany.",
@@ -13326,5 +13325,12 @@
   "0989fa8a7306545b": "Dodaj poziom",
   "062e7c063fc2b7a4": "Brak włączonych dostawców w tym środowisku",
   "faec2187c383bda9": "Poziomy modeli koordynatora",
-  "771ff8500cd88863": "użycie limit przydział przełączanie zapasowy model dostawca kolejność priorytet"
+  "771ff8500cd88863": "użycie limit przydział przełączanie zapasowy model dostawca kolejność priorytet",
+  "decff06865cd4bdb": "Podniesiono poziom {position}.",
+  "fde7eb2b1d9ec1e5": "Poziom {from} jest nad pozycją {position}.",
+  "99c094d6dc3a2d20": "Poziom {from} przeniesiono na pozycję {position}.",
+  "d35bf70584d6a237": "Poziom {position} upuszczono w tym samym miejscu.",
+  "225f46e30f0faaac": "Anulowano zmianę kolejności. Poziom {position} zostaje na miejscu.",
+  "bef4d5ca15c6505b": "Aby zmienić kolejność, naciśnij spację, przesuń poziom strzałkami, a potem ponownie naciśnij spację, aby go upuścić. Naciśnij Escape, aby anulować.",
+  "7795ab1bf20a42d5": "Poziomy modeli koordynatora w kolejności, w jakiej są próbowane"
 }

@@ -13313,7 +13313,6 @@
   "6337de8d2f6c0781": "When a coordinator thread's provider reaches a usage limit, it switches to the first model in this list that still has usage. Each environment keeps its own list.",
   "48ace0262ea8a1a2": "Clear coordinator model tiers",
   "c7c7676a2608fb66": "Clear the list and turn failover off",
-  "e2ba8c47a3d9b697": "Coordinator model tiers, first tried first",
   "d169bc314f1158cc": "{provider} is not set up on this environment. Failover skips this tier.",
   "ebf51cc508278154": "{provider} is disabled or unavailable, so failover may skip this tier.",
   "44cc341569b1bc9a": "{provider} no longer offers {model}. Pick another model or remove this tier to save other changes.",
@@ -13326,5 +13325,12 @@
   "0989fa8a7306545b": "Add tier",
   "062e7c063fc2b7a4": "No enabled providers on this environment",
   "faec2187c383bda9": "Coordinator model tiers",
-  "771ff8500cd88863": "usage quota rate limit failover fallback switch model provider order priority"
+  "771ff8500cd88863": "usage quota rate limit failover fallback switch model provider order priority",
+  "decff06865cd4bdb": "Picked up tier {position}.",
+  "fde7eb2b1d9ec1e5": "Tier {from} is over position {position}.",
+  "99c094d6dc3a2d20": "Tier {from} moved to position {position}.",
+  "d35bf70584d6a237": "Tier {position} dropped in place.",
+  "225f46e30f0faaac": "Reorder cancelled. Tier {position} stays in place.",
+  "bef4d5ca15c6505b": "To reorder, press Space, move the tier with the arrow keys, then press Space again to drop it. Press Escape to cancel.",
+  "7795ab1bf20a42d5": "Coordinator model tiers, in the order they are tried"
 }

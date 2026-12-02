@@ -13300,7 +13300,6 @@
   "6337de8d2f6c0781": "Cuando el proveedor de un hilo coordinador alcanza un límite de uso, el hilo cambia al primer modelo de esta lista que aún tenga uso disponible. Cada entorno tiene su propia lista.",
   "48ace0262ea8a1a2": "Borrar los niveles de modelo del coordinador",
   "c7c7676a2608fb66": "Vaciar la lista y desactivar el cambio automático",
-  "e2ba8c47a3d9b697": "Niveles de modelo del coordinador, se prueba primero el primero",
   "d169bc314f1158cc": "{provider} no está configurado en este entorno. El cambio automático omite este nivel.",
   "ebf51cc508278154": "{provider} está desactivado o no disponible, así que el cambio automático puede omitir este nivel.",
   "44cc341569b1bc9a": "{provider} ya no ofrece {model}. Elige otro modelo o quita este nivel para guardar otros cambios.",
@@ -13313,5 +13312,12 @@
   "0989fa8a7306545b": "Añadir nivel",
   "062e7c063fc2b7a4": "No hay proveedores activados en este entorno",
   "faec2187c383bda9": "Niveles de modelo del coordinador",
-  "771ff8500cd88863": "uso cuota límite de tasa cambio automático respaldo cambiar modelo proveedor orden prioridad"
+  "771ff8500cd88863": "uso cuota límite de tasa cambio automático respaldo cambiar modelo proveedor orden prioridad",
+  "decff06865cd4bdb": "Nivel {position} seleccionado.",
+  "fde7eb2b1d9ec1e5": "El nivel {from} está sobre la posición {position}.",
+  "99c094d6dc3a2d20": "Nivel {from} movido a la posición {position}.",
+  "d35bf70584d6a237": "Nivel {position} soltado en su lugar.",
+  "225f46e30f0faaac": "Reordenación cancelada. El nivel {position} se queda en su posición.",
+  "bef4d5ca15c6505b": "Para reordenar, pulsa la barra espaciadora, mueve el nivel con las flechas y vuelve a pulsar la barra espaciadora para soltarlo. Pulsa Escape para cancelar.",
+  "7795ab1bf20a42d5": "Niveles de modelo del coordinador, en el orden en que se prueban"
 }

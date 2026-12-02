@@ -1,7 +1,14 @@
 import { RunId } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import {
+  CHATGPT_USAGE_LIMIT_CODE,
+  CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
+} from "@t3tools/shared/usageLimits";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
+import { Button } from "../ui/button";
 import { usageLimitRecoveryBannerItem } from "./UsageLimitRecoveryBanner";
 
 const stoppedAt = new Date(2026, 9, 20, 12, 0);
@@ -52,10 +59,17 @@ describe("usageLimitRecoveryBannerItem", () => {
   describe("coordinator tier recovery", () => {
     const runId = RunId.make("run-1");
     const retryAt = new Date(2026, 9, 20, 15, 0);
-    const tierBanner = (resetAt: Date | null, tierRecovery = true) =>
+    const tierBanner = (
+      resetAt: Date | null,
+      tierRecovery = true,
+      {
+        errorCode = null,
+        autoResume = true,
+      }: { errorCode?: string | null; autoResume?: boolean } = {},
+    ) =>
       usageLimitRecoveryBannerItem({
         runId,
-        errorCode: null,
+        errorCode,
         resetAt: resetAt?.toISOString() ?? null,
         stoppedAt: stoppedAt.toISOString(),
         settled: false,
@@ -64,12 +78,17 @@ describe("usageLimitRecoveryBannerItem", () => {
         recovery: {
           runId,
           resetAt: retryAt.toISOString(),
-          autoResume: true,
+          autoResume,
           ...(tierRecovery ? { coordinatorTierRecovery: true } : {}),
         },
         timestampFormat: "24-hour",
         onChange: async () => {},
       });
+    // The ChatGPT action is the last child of the actions fragment.
+    const chatGptAction = (item: ReturnType<typeof tierBanner>) => {
+      const children = (item.actions as ReactElement<{ children: ReactElement[] }>).props.children;
+      return children[children.length - 1]!;
+    };
 
     it("shows the thread as waiting with the retry time", () => {
       using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
@@ -94,6 +113,32 @@ describe("usageLimitRecoveryBannerItem", () => {
     it("keeps the usual copy for a recovery that is not a tier failover", () => {
       using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
       expect(tierBanner(retryAt, false).title).toBe("Usage limit reached");
+    });
+
+    it("goes back to the usual copy once auto-resume is cancelled", () => {
+      using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
+      const item = tierBanner(retryAt, true, { autoResume: false });
+      expect(item.title).toBe("Usage limit reached");
+      expect(item.variant).toBe("warning");
+      expect(item.description).toBe("Resets 15:00");
+    });
+
+    it("keeps the ChatGPT usage action while waiting", () => {
+      using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
+      const item = tierBanner(retryAt, true, { errorCode: CHATGPT_USAGE_LIMIT_CODE });
+      expect(item.title).toBe("Waiting for a coordinator model");
+      expect(item.description).toBe("Retries 15:00");
+      expect(chatGptAction(item).type).toBe(ChatGptUsageButton);
+    });
+
+    it("keeps the workspace notice and admin request while waiting", () => {
+      using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
+      const item = tierBanner(retryAt, true, { errorCode: CHATGPT_WORKSPACE_USAGE_LIMIT_CODE });
+      expect(item.title).toBe("Waiting for a coordinator model");
+      expect(item.description).toBe(
+        "You've reached your workspace's limit for using your ChatGPT plan in other apps. Retries 15:00",
+      );
+      expect(chatGptAction(item).type).toBe(Button);
     });
   });
 

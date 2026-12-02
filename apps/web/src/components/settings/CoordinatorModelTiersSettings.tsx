@@ -1,6 +1,8 @@
 import {
+  type Announcements,
   DndContext,
   type DragEndEvent,
+  type UniqueIdentifier,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
@@ -20,7 +22,7 @@ import type { CoordinatorModelTier, ModelSelection } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { T, useGT } from "gt-react";
 import { AlertTriangleIcon, GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
@@ -55,8 +57,12 @@ import {
 
 interface FailedSave {
   readonly tiers: ReadonlyArray<CoordinatorModelTier>;
-  readonly message: string;
+  /** What failed, one line per environment that rejected the save. */
+  readonly messages: ReadonlyArray<string>;
+  /** The row the server named in its first rejection, if any. */
   readonly row: number | null;
+  /** That row's message without the row prefix. */
+  readonly rowMessage: string | null;
 }
 
 /**
@@ -68,11 +74,13 @@ export function CoordinatorModelTiersRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { environment } = useSettingsScope();
+  const { environment, targets } = useSettingsScope();
   const providersByEnvironment = useEnvironmentProviders();
   // Environments disagree, so there is no single list to show or reorder.
   const mixed = useScopedSettingsMixed(["coordinatorModelTiers"]);
   const [failed, setFailed] = useState<FailedSave | null>(null);
+  // Saves resolve out of order; only the newest may show or clear a failure.
+  const latestSave = useRef(0);
 
   const providers =
     (environment?.serverConfig
@@ -84,15 +92,27 @@ export function CoordinatorModelTiersRow() {
   const newTier = defaultTier(entries);
 
   const save = (next: ReadonlyArray<CoordinatorModelTier>) => {
+    const revision = ++latestSave.current;
     setFailed(null);
     updateSettings(
       { coordinatorModelTiers: next },
       {
         inlineFailure: true,
         onFailed: (failures) => {
-          if (failures.length === 0) return;
-          const { row, text } = splitServerError(failures[0]!.message, next.length);
-          setFailed({ tiers: next, message: text, row });
+          if (failures.length === 0 || revision !== latestSave.current) return;
+          const first = splitServerError(failures[0]!.message, next.length);
+          const labelled = targets.length > 1;
+          setFailed({
+            tiers: next,
+            row: first.row,
+            rowMessage: first.text,
+            messages: failures.map(({ label, message }) => {
+              const { text } = splitServerError(message, next.length);
+              return labelled
+                ? gt("Could not save on {label}: {message}", { label, message: text })
+                : text;
+            }),
+          });
         },
       },
     );
@@ -104,6 +124,33 @@ export function CoordinatorModelTiersRow() {
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  // The default announcements read out the row ids, which are not meant to be spoken.
+  const positionOf = (id: UniqueIdentifier) => keys.indexOf(String(id)) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) =>
+      gt("Picked up tier {position}.", { position: positionOf(active.id) }),
+    onDragOver: ({ active, over }) =>
+      over
+        ? gt("Tier {from} is over position {position}.", {
+            from: positionOf(active.id),
+            position: positionOf(over.id),
+          })
+        : undefined,
+    onDragEnd: ({ active, over }) =>
+      over && over.id !== active.id
+        ? gt("Tier {from} moved to position {position}.", {
+            from: positionOf(active.id),
+            position: positionOf(over.id),
+          })
+        : gt("Tier {position} dropped in place.", { position: positionOf(active.id) }),
+    onDragCancel: ({ active }) =>
+      gt("Reorder cancelled. Tier {position} stays in place.", { position: positionOf(active.id) }),
+  };
+  const screenReaderInstructions = {
+    draggable: gt(
+      "To reorder, press Space, move the tier with the arrow keys, then press Space again to drop it. Press Escape to cancel.",
+    ),
+  };
   const handleDragEnd = (event: DragEndEvent) => {
     if (event.over === null || event.active.id === event.over.id) return;
     save(
@@ -134,6 +181,11 @@ export function CoordinatorModelTiersRow() {
       }
     >
       <div className="flex flex-col gap-1.5 pt-3 pb-2">
+        {failed !== null && (failed.row === null || mixed) ? (
+          <p role="alert" className="text-xs whitespace-pre-line text-destructive-foreground">
+            {failed.messages.join("\n")}
+          </p>
+        ) : null}
         {mixed ? (
           <p className="text-xs text-muted-foreground">
             <T>
@@ -143,11 +195,6 @@ export function CoordinatorModelTiersRow() {
           </p>
         ) : (
           <>
-            {failed !== null && failed.row === null ? (
-              <p role="alert" className="text-xs text-destructive-foreground">
-                {failed.message}
-              </p>
-            ) : null}
             {tiers.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 <T>
@@ -157,13 +204,14 @@ export function CoordinatorModelTiersRow() {
               </p>
             ) : (
               <DndContext
+                accessibility={{ announcements, screenReaderInstructions }}
                 sensors={sensors}
                 collisionDetection={closestCenter}
                 modifiers={[restrictToVerticalAxis, restrictToParentElement]}
                 onDragEnd={handleDragEnd}
               >
                 <SortableContext items={[...keys]} strategy={verticalListSortingStrategy}>
-                  <ol aria-label={gt("Coordinator model tiers, first tried first")}>
+                  <ol aria-label={gt("Coordinator model tiers, in the order they are tried")}>
                     {tiers.map((tier, index) => (
                       <TierRow
                         key={keys[index]}
@@ -178,7 +226,7 @@ export function CoordinatorModelTiersRow() {
                           tier.providerInstanceId,
                           tier.model,
                         )}
-                        serverError={failed?.row === index ? failed.message : null}
+                        serverError={failed?.row === index ? failed.rowMessage : null}
                         onChange={(next) => replaceAt(index, next)}
                         onRemove={() => save(tiers.filter((_, position) => position !== index))}
                       />

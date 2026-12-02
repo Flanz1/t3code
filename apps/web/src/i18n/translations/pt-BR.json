@@ -13305,7 +13305,6 @@
   "6337de8d2f6c0781": "Quando o provedor de uma thread coordenadora atinge um limite de uso, ela passa para o primeiro modelo desta lista que ainda tem uso disponível. Cada ambiente mantém a própria lista.",
   "48ace0262ea8a1a2": "Limpar os níveis de modelo do coordenador",
   "c7c7676a2608fb66": "Limpar a lista e desativar a troca automática",
-  "e2ba8c47a3d9b697": "Níveis de modelo do coordenador, o primeiro é tentado antes",
   "d169bc314f1158cc": "{provider} não está configurado neste ambiente. A troca automática ignora este nível.",
   "ebf51cc508278154": "{provider} está desativado ou indisponível, então a troca automática pode ignorar este nível.",
   "44cc341569b1bc9a": "{provider} não oferece mais {model}. Escolha outro modelo ou remova este nível para salvar outras alterações.",
@@ -13318,5 +13317,12 @@
   "0989fa8a7306545b": "Adicionar nível",
   "062e7c063fc2b7a4": "Nenhum provedor ativado neste ambiente",
   "faec2187c383bda9": "Níveis de modelo do coordenador",
-  "771ff8500cd88863": "uso cota limite de taxa troca automática alternativo trocar modelo provedor ordem prioridade"
+  "771ff8500cd88863": "uso cota limite de taxa troca automática alternativo trocar modelo provedor ordem prioridade",
+  "decff06865cd4bdb": "Nível {position} selecionado.",
+  "fde7eb2b1d9ec1e5": "O nível {from} está sobre a posição {position}.",
+  "99c094d6dc3a2d20": "Nível {from} movido para a posição {position}.",
+  "d35bf70584d6a237": "Nível {position} solto no mesmo lugar.",
+  "225f46e30f0faaac": "Reordenação cancelada. O nível {position} continua no lugar.",
+  "bef4d5ca15c6505b": "Para reordenar, pressione Espaço, mova o nível com as setas e pressione Espaço de novo para soltá-lo. Pressione Esc para cancelar.",
+  "7795ab1bf20a42d5": "Níveis de modelo do coordenador, na ordem em que são tentados"
 }

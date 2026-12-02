@@ -13305,7 +13305,6 @@
   "6337de8d2f6c0781": "Quand le fournisseur d’un fil coordinateur atteint une limite d’utilisation, le fil passe au premier modèle de cette liste qui dispose encore de quota. Chaque environnement a sa propre liste.",
   "48ace0262ea8a1a2": "Effacer les niveaux de modèle du coordinateur",
   "c7c7676a2608fb66": "Vider la liste et désactiver le basculement",
-  "e2ba8c47a3d9b697": "Niveaux de modèle du coordinateur, le premier est essayé en premier",
   "d169bc314f1158cc": "{provider} n’est pas configuré dans cet environnement. Le basculement ignore ce niveau.",
   "ebf51cc508278154": "{provider} est désactivé ou indisponible ; le basculement peut donc ignorer ce niveau.",
   "44cc341569b1bc9a": "{provider} ne propose plus {model}. Choisissez un autre modèle ou supprimez ce niveau pour enregistrer d’autres modifications.",
@@ -13318,5 +13317,12 @@
   "0989fa8a7306545b": "Ajouter un niveau",
   "062e7c063fc2b7a4": "Aucun fournisseur activé dans cet environnement",
   "faec2187c383bda9": "Niveaux de modèle du coordinateur",
-  "771ff8500cd88863": "utilisation quota limite de débit basculement secours changer modèle fournisseur ordre priorité"
+  "771ff8500cd88863": "utilisation quota limite de débit basculement secours changer modèle fournisseur ordre priorité",
+  "decff06865cd4bdb": "Niveau {position} saisi.",
+  "fde7eb2b1d9ec1e5": "Le niveau {from} est au-dessus de la position {position}.",
+  "99c094d6dc3a2d20": "Niveau {from} déplacé à la position {position}.",
+  "d35bf70584d6a237": "Niveau {position} déposé à sa place.",
+  "225f46e30f0faaac": "Réorganisation annulée. Le niveau {position} reste en place.",
+  "bef4d5ca15c6505b": "Pour réorganiser, appuyez sur Espace, déplacez le niveau avec les flèches, puis appuyez de nouveau sur Espace pour le déposer. Appuyez sur Échap pour annuler.",
+  "7795ab1bf20a42d5": "Niveaux de modèle du coordinateur, dans l’ordre où ils sont essayés"
 }

@@ -13305,7 +13305,6 @@
   "6337de8d2f6c0781": "Wenn der Anbieter eines Koordinator-Threads sein Nutzungslimit erreicht, wechselt der Thread zum ersten Modell dieser Liste, das noch Kontingent hat. Jede Umgebung hat ihre eigene Liste.",
   "48ace0262ea8a1a2": "Koordinator-Modellstufen leeren",
   "c7c7676a2608fb66": "Liste leeren und Modellwechsel ausschalten",
-  "e2ba8c47a3d9b697": "Koordinator-Modellstufen, zuerst versuchte zuerst",
   "d169bc314f1158cc": "{provider} ist in dieser Umgebung nicht eingerichtet. Der Modellwechsel überspringt diese Stufe.",
   "ebf51cc508278154": "{provider} ist deaktiviert oder nicht verfügbar, daher überspringt der Modellwechsel diese Stufe möglicherweise.",
   "44cc341569b1bc9a": "{provider} bietet {model} nicht mehr an. Wähle ein anderes Modell oder entferne diese Stufe, um andere Änderungen zu speichern.",
@@ -13318,5 +13317,12 @@
   "0989fa8a7306545b": "Stufe hinzufügen",
   "062e7c063fc2b7a4": "Keine aktivierten Anbieter in dieser Umgebung",
   "faec2187c383bda9": "Koordinator-Modellstufen",
-  "771ff8500cd88863": "Nutzung Kontingent Ratenlimit Limit Modellwechsel Ausweichen Fallback Modell Anbieter Reihenfolge Priorität"
+  "771ff8500cd88863": "Nutzung Kontingent Ratenlimit Limit Modellwechsel Ausweichen Fallback Modell Anbieter Reihenfolge Priorität",
+  "decff06865cd4bdb": "Stufe {position} aufgenommen.",
+  "fde7eb2b1d9ec1e5": "Stufe {from} liegt über Position {position}.",
+  "99c094d6dc3a2d20": "Stufe {from} auf Position {position} verschoben.",
+  "d35bf70584d6a237": "Stufe {position} an Ort und Stelle abgelegt.",
+  "225f46e30f0faaac": "Verschieben abgebrochen. Stufe {position} bleibt an ihrer Position.",
+  "bef4d5ca15c6505b": "Zum Verschieben die Leertaste drücken, die Stufe mit den Pfeiltasten bewegen und die Leertaste erneut zum Ablegen drücken. Mit Escape abbrechen.",
+  "7795ab1bf20a42d5": "Koordinator-Modellstufen in der Reihenfolge, in der sie versucht werden"
 }

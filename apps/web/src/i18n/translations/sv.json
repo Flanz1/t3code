@@ -13312,7 +13312,6 @@
   "6337de8d2f6c0781": "När leverantören för en koordinatortråd når en användningsgräns byter tråden till den första modellen i listan som fortfarande har användning kvar. Varje miljö har sin egen lista.",
   "48ace0262ea8a1a2": "Rensa koordinatorns modellnivåer",
   "c7c7676a2608fb66": "Töm listan och stäng av automatiskt byte",
-  "e2ba8c47a3d9b697": "Koordinatorns modellnivåer, den första prövas först",
   "d169bc314f1158cc": "{provider} är inte konfigurerad i den här miljön. Automatiskt byte hoppar över den här nivån.",
   "ebf51cc508278154": "{provider} är inaktiverad eller otillgänglig, så automatiskt byte kan hoppa över den här nivån.",
   "44cc341569b1bc9a": "{provider} erbjuder inte längre {model}. Välj en annan modell eller ta bort den här nivån för att spara andra ändringar.",
@@ -13325,5 +13324,12 @@
   "0989fa8a7306545b": "Lägg till nivå",
   "062e7c063fc2b7a4": "Inga aktiverade leverantörer i den här miljön",
   "faec2187c383bda9": "Koordinatorns modellnivåer",
-  "771ff8500cd88863": "användning kvot hastighetsgräns gräns automatiskt byte reserv byta modell leverantör ordning prioritet"
+  "771ff8500cd88863": "användning kvot hastighetsgräns gräns automatiskt byte reserv byta modell leverantör ordning prioritet",
+  "decff06865cd4bdb": "Nivå {position} har plockats upp.",
+  "fde7eb2b1d9ec1e5": "Nivå {from} är över position {position}.",
+  "99c094d6dc3a2d20": "Nivå {from} flyttades till position {position}.",
+  "d35bf70584d6a237": "Nivå {position} släpptes på samma plats.",
+  "225f46e30f0faaac": "Ändringen av ordning avbröts. Nivå {position} stannar kvar.",
+  "bef4d5ca15c6505b": "För att ändra ordning, tryck på mellanslag, flytta nivån med piltangenterna och tryck på mellanslag igen för att släppa den. Tryck på Escape för att avbryta.",
+  "7795ab1bf20a42d5": "Koordinatorns modellnivåer, i den ordning de prövas"
 }
