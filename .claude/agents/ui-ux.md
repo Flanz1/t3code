@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # UI/UX agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`, `high`, 50/50 `claudeAgent` / `antigravity`); fallback: Gemini 4 Neon (`medium`); escalate to Opus 5.5 (`medium`) for major redesigns or new UX flows.
+Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`, `high`, 50/50 `claudeAgent` / `antigravity`); escalate to Opus 5.5 (`medium`) for major redesigns or new UX flows.
 
 ## Ownership
 - Own styling, theme/design tokens, layout, presentational markup/components, icons/assets, translated UI copy, UX flows, and accessibility across `apps/web/`, `apps/desktop/`, and `apps/mobile/`.
