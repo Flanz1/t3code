@@ -50,6 +50,7 @@ const state = vi.hoisted(() => ({
   providerInstances: {} as Record<string, { driver: string; enabled?: boolean }>,
   mixed: false,
   targets: 1,
+  environmentScope: "environment-1" as string | null,
   updateSettings: vi.fn<
     (
       patch: ScopedSettingsPatch,
@@ -74,6 +75,9 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
 vi.mock(import("./SettingsScopeContext"), async (original) => ({
   ...(await original()),
   useSettingsScope: (() => ({
+    scope: state.environmentScope
+      ? { kind: "environment", environmentId: state.environmentScope }
+      : { kind: "all" },
     environment: { environmentId: ENVIRONMENT_ID, serverConfig: {} },
     targets: Array.from({ length: state.targets }, (_, index) => ({ environmentId: index })),
   })) as never,
@@ -112,6 +116,7 @@ function reset() {
   state.tiers = [];
   state.mixed = false;
   state.targets = 1;
+  state.environmentScope = "environment-1";
   state.providerInstances = {};
   state.providers = [provider(codex, "codex", "Codex"), provider(claude, "claudeAgent", "Claude")];
   // A save shows up in settings the way the server pushes it back.
@@ -295,6 +300,7 @@ describe("CoordinatorModelTiersRow", () => {
     await using screen = await content();
     state.updateSettings.mockImplementation((_patch, options) => {
       state.targets = 1;
+      state.environmentScope = "environment-1";
       void screen.rerender(<CoordinatorModelTiersRow />);
       options?.onFailed?.([
         { label: "Desk", message: "coordinatorModelTiers[1]: Not registered." },
@@ -309,6 +315,26 @@ describe("CoordinatorModelTiersRow", () => {
       .toHaveTextContent(
         "Could not save on Desk: Not registered. Could not save on Laptop: Disabled.",
       );
+  });
+
+  it("does not carry a rejected draft into another environment's scope", async () => {
+    reset();
+    state.tiers = [tier(codex, "codex-one")];
+    await using screen = await content();
+    state.updateSettings.mockImplementation((_patch, options) => {
+      options?.onFailed?.([{ label: "Desk", message: "Rejected." }]);
+    });
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+    await expect.element(page.getByRole("button", { name: "Model for tier 2" })).toBeVisible();
+
+    state.environmentScope = "environment-2";
+    state.updateSettings.mockReset();
+    await screen.rerender(<CoordinatorModelTiersRow />);
+
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Model for tier 2" }).elements()).toHaveLength(0);
+    await userEvent.click(page.getByRole("button", { name: "Add tier" }));
+    expect(lastPatch()).toEqual([tier(codex, "codex-one"), tier(codex, "codex-one")]);
   });
 
   it("asks for one environment when they disagree", async () => {

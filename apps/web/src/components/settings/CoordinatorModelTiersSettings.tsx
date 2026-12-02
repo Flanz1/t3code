@@ -56,6 +56,8 @@ import {
 } from "./useScopedSettings";
 
 interface FailedSave {
+  /** The scope the save was made in; another scope must not show or build on this draft. */
+  readonly scopeKey: string;
   readonly tiers: ReadonlyArray<CoordinatorModelTier>;
   /** What failed, one line per environment that rejected the save. */
   readonly messages: ReadonlyArray<string>;
@@ -76,11 +78,13 @@ export function CoordinatorModelTiersRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { environment, targets } = useSettingsScope();
+  const { scope, environment, targets } = useSettingsScope();
+  const scopeKey = scope.kind === "environment" ? scope.environmentId : scope.kind;
   const providersByEnvironment = useEnvironmentProviders();
   // Environments disagree, so there is no single list to show or reorder.
   const mixed = useScopedSettingsMixed(["coordinatorModelTiers"]);
-  const [failed, setFailed] = useState<FailedSave | null>(null);
+  const [savedFailure, setFailed] = useState<FailedSave | null>(null);
+  const failed = savedFailure?.scopeKey === scopeKey ? savedFailure : null;
   // Saves resolve out of order; only the newest may show or clear a failure.
   const latestSave = useRef(0);
 
@@ -107,6 +111,7 @@ export function CoordinatorModelTiersRow() {
           const first = splitServerError(failures[0]!.message, next.length);
           const labelled = targets.length > 1;
           setFailed({
+            scopeKey,
             tiers: next,
             multiple: labelled,
             row: first.row,
@@ -158,13 +163,10 @@ export function CoordinatorModelTiersRow() {
   };
   const handleDragEnd = (event: DragEndEvent) => {
     if (event.over === null || event.active.id === event.over.id) return;
-    save(
-      arrayMove(
-        [...tiers],
-        keys.indexOf(String(event.active.id)),
-        keys.indexOf(String(event.over.id)),
-      ),
-    );
+    const from = keys.indexOf(String(event.active.id));
+    const to = keys.indexOf(String(event.over.id));
+    if (from === -1 || to === -1) return;
+    save(arrayMove([...tiers], from, to));
   };
 
   return (

@@ -115,6 +115,55 @@ describe("usageLimitRecoveryBannerItem", () => {
       expect(tierBanner(retryAt, false).title).toBe("Usage limit reached");
     });
 
+    it("follows the hook's deadline when the provider gave no reset time", () => {
+      using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
+      const base = {
+        runId,
+        errorCode: null,
+        resetAt: null,
+        stoppedAt: stoppedAt.toISOString(),
+        settled: false,
+        requestPending: false,
+        snoozedUntil: null,
+        recovery: {
+          runId,
+          resetAt: retryAt.toISOString(),
+          autoResume: true,
+          coordinatorTierRecovery: true as const,
+        },
+        timestampFormat: "24-hour" as const,
+        onChange: async () => {},
+      };
+      expect(usageLimitRecoveryBannerItem({ ...base, displayPassed: false }).description).toBe(
+        "Retries 15:00",
+      );
+      expect(usageLimitRecoveryBannerItem({ ...base, displayPassed: true }).description).toBe(
+        "Retry due 15:00",
+      );
+    });
+
+    it("does not claim a wait for a settled thread or one with a pending request", () => {
+      using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
+      const settled = usageLimitRecoveryBannerItem({
+        runId,
+        errorCode: null,
+        resetAt: retryAt.toISOString(),
+        stoppedAt: stoppedAt.toISOString(),
+        settled: true,
+        requestPending: false,
+        snoozedUntil: null,
+        recovery: {
+          runId,
+          resetAt: retryAt.toISOString(),
+          autoResume: true,
+          coordinatorTierRecovery: true,
+        },
+        timestampFormat: "24-hour",
+        onChange: async () => {},
+      });
+      expect(settled.title).toBe("Usage limit reached");
+    });
+
     it("goes back to the usual copy once auto-resume is cancelled", () => {
       using _now = vi.spyOn(Date, "now").mockReturnValue(stoppedAt.getTime());
       const item = tierBanner(retryAt, true, { autoResume: false });

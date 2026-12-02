@@ -45,6 +45,19 @@ function parseEpochMs(isoDate: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// A waiting coordinator retries at the recovery's own time, even when the failed provider gave none.
+function waitsForCoordinatorTier(
+  props: Pick<RecoveryProps, "runId" | "settled" | "requestPending" | "recovery">,
+) {
+  return (
+    !props.settled &&
+    !props.requestPending &&
+    props.recovery?.runId === props.runId &&
+    props.recovery.coordinatorTierRecovery === true &&
+    props.recovery.autoResume
+  );
+}
+
 function limitRecoveryScheduleState(
   props: Pick<
     RecoveryProps,
@@ -76,7 +89,11 @@ export function useUsageLimitRecoveryBannerItem(
   props: RecoveryProps | null,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem | null {
-  const displayAt = props === null ? null : limitRecoveryScheduleState(props).displayAt;
+  const displayAt =
+    props === null
+      ? null
+      : (limitRecoveryScheduleState(props).displayAt ??
+        (waitsForCoordinatorTier(props) ? (props.recovery?.resetAt ?? null) : null));
   const resetPassed = useDeadlinePassed(props === null ? null : parseEpochMs(props.resetAt));
   const displayPassed = useDeadlinePassed(parseEpochMs(displayAt));
   if (props === null) return null;
@@ -115,16 +132,13 @@ export function usageLimitRecoveryBannerItem(
   // The caller passes it as `resetAt`; a failed provider that gave no reset time must not hide it.
   // Cancelling auto-resume ends the wait, so the usual copy returns.
   let waitingDescription: string | null = null;
-  if (
-    props.recovery?.runId === runId &&
-    props.recovery.coordinatorTierRecovery === true &&
-    props.recovery.autoResume
-  ) {
+  if (props.recovery && waitsForCoordinatorTier(props)) {
     const retryAt = shownAt ?? props.recovery.resetAt;
     const retryTime =
       formattedTime ??
       formatUpcomingTimestamp(retryAt, timestampFormat, undefined, undefined, resolve);
-    const retryDue = shownAt === null ? Date.parse(retryAt) <= Date.now() : displayPassed;
+    const retryDue =
+      shownAt === null ? (props.displayPassed ?? Date.parse(retryAt) <= Date.now()) : displayPassed;
     waitingDescription = retryDue
       ? resolve(msg("Retry due {time}", { time: retryTime }))
       : resolve(msg("Retries {time}", { time: retryTime }));
