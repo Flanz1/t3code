@@ -58,12 +58,18 @@ export function useScopedSettingSource(keys: readonly (keyof ServerSettings)[]) 
   return scopedSettingsSource(targets, keys);
 }
 
+export interface ScopedSettingsFailure {
+  readonly label: string;
+  readonly message: string;
+}
+
 function useRunScopedPlan() {
   const persistServer = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   return (
     environments: Parameters<typeof writeScopedSettings>[0],
     planner: Parameters<typeof writeScopedSettings>[1],
-    onFailed?: () => void,
+    onFailed?: (failures: readonly ScopedSettingsFailure[]) => void,
+    inlineFailure = false,
   ) => {
     const plan = planner(environments);
     if (plan.unavailableReason) {
@@ -72,7 +78,7 @@ function useRunScopedPlan() {
         title: m(msg("Setting not saved")),
         description: plan.unavailableReason,
       });
-      onFailed?.();
+      onFailed?.([]);
       return;
     }
     const save = {};
@@ -115,7 +121,8 @@ function useRunScopedPlan() {
       persistClientSettingsPatch,
     ).then(({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
       if (failedEnvironments.length === 0) return;
-      onFailed?.();
+      onFailed?.(failedEnvironments);
+      if (inlineFailure) return;
       toastManager.add({
         type: "error",
         title:
@@ -144,12 +151,22 @@ function useRunScopedPlan() {
 export function useUpdateScopedSettings() {
   const { scope, environments, deviceOnly } = useSettingsScope();
   const run = useRunScopedPlan();
-  /** `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. */
-  return (patch: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) =>
+  /**
+   * `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. With
+   * `inlineFailure` the caller shows the failures itself and no toast reports them.
+   */
+  return (
+    patch: ScopedSettingsPatch,
+    options?: {
+      readonly onFailed?: (failures: readonly ScopedSettingsFailure[]) => void;
+      readonly inlineFailure?: boolean;
+    },
+  ) =>
     run(
       environments,
       (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }),
       options?.onFailed,
+      options?.inlineFailure,
     );
 }
 

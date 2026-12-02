@@ -1127,10 +1127,16 @@ export default function ChatView(props: ChatViewProps) {
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
       : null;
+  // A tier failover can wait on another provider, so its retry time replaces the failed one.
+  const limitRecoveryResetAt =
+    activeThreadShell?.limitRecovery?.coordinatorTierRecovery === true &&
+    activeThreadShell.limitRecovery.runId === limitRecoveryRun?.runId
+      ? activeThreadShell.limitRecovery.resetAt
+      : (serverRuntime?.usageLimitResetAt ?? null);
   // The recovery banner offers Wake now for a snooze it set.
   const limitRecoveryHoldsSnooze = limitRecoveryOwnsSnooze({
     runId: limitRecoveryRun?.runId,
-    resetAt: serverRuntime?.usageLimitResetAt,
+    resetAt: limitRecoveryResetAt,
     recovery: activeThreadShell?.limitRecovery,
     snoozedUntil: activeThreadShell?.snoozedUntil,
   });
@@ -2802,7 +2808,7 @@ export default function ChatView(props: ChatViewProps) {
       ? {
           runId: limitRecoveryRun.runId,
           errorCode: serverRuntime?.lastErrorCode ?? null,
-          resetAt: serverRuntime?.usageLimitResetAt ?? null,
+          resetAt: limitRecoveryResetAt,
           stoppedAt: limitRecoveryRun.completedAt ?? activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
           requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,

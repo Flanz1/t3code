@@ -13,7 +13,7 @@ import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
 } from "@t3tools/shared/usageLimits";
-import { GaugeIcon } from "lucide-react";
+import { GaugeIcon, HourglassIcon } from "lucide-react";
 import { useState } from "react";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { OpenAI } from "../Icons";
@@ -111,6 +111,26 @@ export function usageLimitRecoveryBannerItem(
           ? resolve(msg("Reset {time}", { time: formattedTime }))
           : resolve(msg("Resets {time}", { time: formattedTime }))
       : resolve(msg("Reset time unavailable; retry manually"));
+  // The server moves a limited coordinator to another model tier and retries at `recovery.resetAt`.
+  // The caller passes it as `resetAt`; a failed provider that gave no reset time must not hide it.
+  if (props.recovery?.runId === runId && props.recovery.coordinatorTierRecovery === true) {
+    const retryAt = shownAt ?? props.recovery.resetAt;
+    const retryTime =
+      formattedTime ??
+      formatUpcomingTimestamp(retryAt, timestampFormat, undefined, undefined, resolve);
+    const retryDue = shownAt === null ? Date.parse(retryAt) <= Date.now() : displayPassed;
+    return {
+      id: `usage-limit-recovery:${runId}`,
+      variant: "info",
+      group: "environment",
+      icon: <HourglassIcon />,
+      title: resolve(msg("Waiting for a coordinator model")),
+      description: retryDue
+        ? resolve(msg("Retry due {time}", { time: retryTime }))
+        : resolve(msg("Retries {time}", { time: retryTime })),
+      actions: recoveryActions,
+    };
+  }
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
