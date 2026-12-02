@@ -83,6 +83,7 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 
 const decodeMcpAttachmentInput = Schema.decodeUnknownEffect(McpAttachmentInput);
+const decodeScheduledTask = Schema.decodeSync(ScheduledTask);
 const decodeThreadReadResult = Schema.decodeUnknownEffect(OrchestratorMcpThreadReadResult);
 const decodeThreadSearchResult = Schema.decodeUnknownEffect(
   ThreadToolkit.tools.t3_thread_search.successSchema,
@@ -1181,7 +1182,18 @@ it.effect("a caller cannot rewrite a scheduled task that runs above its own mode
       scheduledTaskId: "task-auto",
       enabled: false,
     });
-    expect(allowed.isError).toBe(false);
+    expect(allowed.structuredContent).toMatchObject({
+      boundThreadId: null,
+      modelSelection: { instanceId: "codex", model: "gpt-5" },
+    });
+    const retarget = yield* call("schedule_task", {
+      scheduledTaskId: "task-missing-thread",
+      target: { model: "daily" },
+    });
+    expect(declaredFailure(retarget)).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("bindToCurrentThread:false"),
+    });
     const fresh = yield* call("schedule_task", {
       scheduledTaskId: "task-auto",
       freshSession: true,
@@ -1194,7 +1206,11 @@ it.effect("a caller cannot rewrite a scheduled task that runs above its own mode
       layerOrchestratorToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
-        Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(null),
+          }),
+        ),
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
         Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
@@ -1205,6 +1221,10 @@ it.effect("a caller cannot rewrite a scheduled task that runs above its own mode
                 tasks: [
                   scheduledTask("task-full-access", "full-access"),
                   scheduledTask("task-auto", "auto"),
+                  {
+                    ...decodeScheduledTask(scheduledTask("task-missing-thread", "auto")),
+                    threadId: ThreadId.make("gone"),
+                  },
                 ],
               }),
             upsert: (input) =>
@@ -1234,7 +1254,7 @@ it.effect.each([
     scenario: "explains why a webhook task cannot run manually",
     tasks: [
       {
-        ...Schema.decodeSync(ScheduledTask)(scheduledTask("task-webhook", "full-access")),
+        ...decodeScheduledTask(scheduledTask("task-webhook", "full-access")),
         schedule: { type: "webhook" as const, signature: null },
       },
     ],

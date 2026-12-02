@@ -67,7 +67,11 @@ import {
   resolveProjectProviderInstanceEnabled,
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
-import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import {
+  getProviderOptionCurrentValue,
+  modelSelectionsEqual,
+  withLegacyUltracodeEffort,
+} from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -299,6 +303,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     enabled: task.enabled,
     projectId: task.projectId,
     boundThreadId: task.threadId,
+    modelSelection: task.modelSelection,
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
@@ -1434,14 +1439,7 @@ const make = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
     );
-    const selection = resolveProjectSettings(settings, project.id, project).settings
-      .defaultModelSelection;
-    if (selection === null)
-      return yield* failure(
-        "invalid_request",
-        `Project ${project.id} has no default model, so this caller cannot pick one for it.`,
-      );
-    return selection;
+    return resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection;
   });
   const secretRequests = yield* SecretRequests.SecretRequests;
 
@@ -1740,7 +1738,7 @@ const make = Effect.gen(function* () {
     const instanceId =
       input.target?.providerInstanceId ??
       (input.target?.driverKind === undefined
-        ? input.parent.thread.modelSelection.instanceId
+        ? input.context.modelSelection?.instanceId
         : undefined);
     const resolved = resolveTarget({
       ...input,
@@ -1766,9 +1764,14 @@ const make = Effect.gen(function* () {
   };
 
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
-    readonly parent: Pick<OrchestrationV2ThreadProjection, "thread">;
+    readonly context: {
+      readonly projectId: ProjectId;
+      readonly modelSelection: ModelSelection | null;
+      readonly runtimeMode: RuntimeMode;
+    };
     readonly target: OrchestratorMcpTarget | undefined;
     readonly providers: ReadonlyArray<ServerProvider>;
+    readonly requireListedModel?: boolean;
     /** Receipt replays bypass current settings because they start no work. Dispatch must reuse the checked command ID. */
     readonly skipProjectEnablementFilter?: boolean;
     /** A retry replays its accepted command; refusing it here would lose that replay. */
@@ -1795,7 +1798,7 @@ const make = Effect.gen(function* () {
         (candidate) => providerConstraints(candidate, true).length === 0,
       );
       const inheritedCandidate = healthyCandidates.find(
-        (candidate) => candidate.instanceId === input.parent.thread.modelSelection.instanceId,
+        (candidate) => candidate.instanceId === input.context.modelSelection?.instanceId,
       );
       const orderedCandidates = [
         ...(inheritedCandidate === undefined ? [] : [inheritedCandidate]),
@@ -1805,7 +1808,7 @@ const make = Effect.gen(function* () {
         const enabledForProject =
           input.skipProjectEnablementFilter === true ||
           (yield* threadManagement.isProviderInstanceEnabledForProject({
-            projectId: input.parent.thread.projectId,
+            projectId: input.context.projectId,
             instanceId: candidate.instanceId,
           }));
         if (enabledForProject) {
@@ -1822,7 +1825,13 @@ const make = Effect.gen(function* () {
         );
       }
     }
-    instanceId ??= input.parent.thread.modelSelection.instanceId;
+    instanceId ??= input.context.modelSelection?.instanceId;
+    if (instanceId === undefined) {
+      return yield* failure(
+        "invalid_request",
+        "This project has no default provider. Pass target.providerInstanceId.",
+      );
+    }
 
     const provider = input.providers.find((candidate) => candidate.instanceId === instanceId);
     if (provider === undefined) {
@@ -1844,18 +1853,18 @@ const make = Effect.gen(function* () {
     if (constraints.length > 0) {
       return yield* failure(
         "provider_unavailable",
-        `Provider ${instanceId} cannot run a child task: ${constraints.join(" ")}`,
+        `Provider ${instanceId} cannot run the task: ${constraints.join(" ")}`,
       );
     }
 
-    const inheritedSelection = input.parent.thread.modelSelection;
+    const inheritedSelection = input.context.modelSelection;
     const requestedModel = input.target?.model;
     const antigravityTarget =
       requestedModel === undefined ? undefined : antigravitySuffixedModel(provider, requestedModel);
     const model =
       antigravityTarget?.model ??
       requestedModel ??
-      (instanceId === inheritedSelection.instanceId
+      (instanceId === inheritedSelection?.instanceId
         ? inheritedSelection.model
         : provider.models[0]?.slug);
     if (model === undefined) {
@@ -1864,24 +1873,31 @@ const make = Effect.gen(function* () {
         `Provider ${instanceId} has no model available for inheritance.`,
       );
     }
-    if (requestedModel !== undefined) yield* requireAdvertisedModel(provider, model);
+    if (input.requireListedModel && provider.models.length === 0) {
+      return yield* failure(
+        "model_unavailable",
+        `Provider ${instanceId} advertises no models for scheduled tasks.`,
+      );
+    }
+    if (requestedModel !== undefined || input.requireListedModel)
+      yield* requireAdvertisedModel(provider, model);
     const advertised = advertisedModel(provider, model);
     const descriptors = advertised?.capabilities?.optionDescriptors;
     const requestedOptions = yield* validateModelOptions(provider, model, input.target?.options);
     if (input.skipAgentModeRefusal !== true) {
       yield* refuseAgentModePick({
-        callerRuntimeMode: input.parent.thread.runtimeMode,
+        callerRuntimeMode: input.context.runtimeMode,
         picked: requestedOptions,
         descriptors: descriptors ?? [],
         held:
-          instanceId === input.parent.thread.modelSelection.instanceId
-            ? input.parent.thread.modelSelection.options
+          instanceId === input.context.modelSelection?.instanceId
+            ? input.context.modelSelection.options
             : undefined,
       });
     }
 
     const inheritsOptions =
-      instanceId === inheritedSelection.instanceId &&
+      instanceId === inheritedSelection?.instanceId &&
       (advertised?.slug ?? model) ===
         (advertisedModel(provider, inheritedSelection.model)?.slug ?? inheritedSelection.model);
     let options = inheritsOptions
@@ -2424,6 +2440,75 @@ const make = Effect.gen(function* () {
     };
   });
 
+  const scheduledModelSelection = Effect.fn("OrchestratorMcpService.scheduledModelSelection")(
+    function* (input: {
+      projectId: ProjectId;
+      inherited: ModelSelection | null;
+      runtimeMode: RuntimeMode;
+      target: OrchestratorMcpScheduleTaskInput["target"];
+      boundThreadId: ThreadId | null;
+      caller: OrchestrationV2ThreadProjection["thread"] | undefined;
+    }) {
+      if (input.target === undefined) {
+        if (input.inherited !== null) return input.inherited;
+        return yield* failure(
+          "invalid_request",
+          `Project ${input.projectId} has no default model. Pass target.providerInstanceId and target.model.`,
+        );
+      }
+      const bound =
+        input.boundThreadId === null
+          ? null
+          : input.caller?.id === input.boundThreadId
+            ? input.caller
+            : yield* threadManagement
+                .getThreadShell(input.boundThreadId)
+                .pipe(Effect.mapError(threadManagementFailure));
+      if (input.boundThreadId !== null && (bound === null || bound.deletedAt !== null)) {
+        return yield* failure(
+          "invalid_request",
+          "The bound thread is unavailable. Pass bindToCurrentThread:false to select a model.",
+        );
+      }
+      const resolved = yield* resolveTargetRechecking({
+        context: {
+          projectId: input.projectId,
+          modelSelection: bound?.modelSelection ?? input.inherited,
+          runtimeMode: input.runtimeMode,
+        },
+        target: input.target,
+        providers: yield* loadProviders,
+        requireListedModel: true,
+        cwd: bound?.worktreePath ?? (yield* requireProject(input.projectId)).workspaceRoot,
+      }).pipe(
+        Effect.mapError((error) =>
+          error.code === "provider_unavailable" || error.code === "model_unavailable"
+            ? failure("invalid_request", error.message)
+            : error,
+        ),
+      );
+      const selection = resolved.modelSelection;
+      if (
+        !(yield* threadManagement.isProviderInstanceEnabledForProject({
+          projectId: input.projectId,
+          instanceId: selection.instanceId,
+        }))
+      ) {
+        return yield* failure(
+          "invalid_request",
+          `Provider ${selection.instanceId} is disabled for project ${input.projectId}.`,
+        );
+      }
+      if (bound !== null && !modelSelectionsEqual(bound.modelSelection, selection)) {
+        return yield* failure(
+          "invalid_request",
+          "The target differs from the bound thread's model or options. Pass bindToCurrentThread:false to run on this target in a new thread.",
+        );
+      }
+      return selection;
+    },
+  );
+
   const scheduledTaskRunModes = Effect.fn("OrchestratorMcpService.scheduledTaskRunModes")(
     function* (task: ScheduledTask) {
       const modes = [{ runtimeMode: task.runtimeMode, interactionMode: task.interactionMode }];
@@ -2525,7 +2610,9 @@ const make = Effect.gen(function* () {
       const project = yield* requireProject(projectId);
       const bindToCurrentThread =
         input.bindToCurrentThread ??
-        (parent !== undefined && parent.thread.projectId === projectId);
+        (input.target === undefined &&
+          parent !== undefined &&
+          parent.thread.projectId === projectId);
       if (bindToCurrentThread && (parent === undefined || parent.thread.projectId !== projectId)) {
         return yield* failure(
           "invalid_request",
@@ -2534,8 +2621,6 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
-      const modelSelection =
-        parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
       // Never end on a lone high surrogate, which renders as a broken character.
       const derivedTitle = (input.prompt.split(/[\r\n\u2028\u2029]/, 1)[0]?.trim() ?? "")
         .slice(0, 80)
@@ -2552,13 +2637,41 @@ const make = Effect.gen(function* () {
               requestKey: input.clientRequestId,
               operation: "schedule-task",
             });
+      // A replayed key rewrites the task it created, which its user may since have raised or
+      // rebound: that is an edit of the task as it now stands.
+      let retainedThreadId: ThreadId | null = null;
+      if (commandId !== undefined) {
+        const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
+        const { tasks } = yield* scheduledTasks
+          .list()
+          .pipe(
+            Effect.mapError((error) =>
+              failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
+            ),
+          );
+        const replayed = tasks.find((candidate) => candidate.id === replayedId);
+        if (replayed !== undefined) {
+          yield* requireScheduledTaskWithinLimits(replayed, limits);
+          if (input.freshSession && replayed.projectId === projectId)
+            retainedThreadId = replayed.threadId;
+        }
+      }
+      const threadId = bindToCurrentThread && parent !== undefined ? parent.thread.id : null;
+      const modelSelection = yield* scheduledModelSelection({
+        projectId,
+        inherited: parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project)),
+        runtimeMode: limits.runtimeMode,
+        target: input.target,
+        boundThreadId: threadId ?? retainedThreadId,
+        caller: parent?.thread,
+      });
       const upsertInput: ScheduledTaskUpsertInput = {
         title,
         prompt: input.prompt,
         enabled: input.enabled ?? true,
         schedule: input.schedule,
         projectId,
-        threadId: bindToCurrentThread && parent !== undefined ? parent.thread.id : null,
+        threadId,
         threadMode: input.freshSession
           ? "fresh_session"
           : bindToCurrentThread
@@ -2572,22 +2685,14 @@ const make = Effect.gen(function* () {
         creationSource: "mcp",
         ...(commandId === undefined ? {} : { commandId }),
       };
-      // A replayed key rewrites the task it created, which its user may since have raised or
-      // rebound: that is an edit of the task as it now stands.
-      if (commandId !== undefined) {
-        const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
-        const { tasks } = yield* scheduledTasks
-          .list()
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
-            ),
-          );
-        const replayed = tasks.find((candidate) => candidate.id === replayedId);
-        if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
-      }
       const { task } = yield* scheduledTasks
-        .upsert(upsertInput)
+        .upsert(upsertInput, {
+          requireUnbound:
+            input.target !== undefined &&
+            input.freshSession === true &&
+            threadId === null &&
+            retainedThreadId === null,
+        })
         .pipe(
           Effect.mapError((error) =>
             failure("orchestration_error", `Could not schedule task: ${error.message}`),
@@ -2678,14 +2783,26 @@ const make = Effect.gen(function* () {
                   ? "new_thread"
                   : "continue",
           workspaceStrategy,
-          modelSelection: existing.modelSelection,
+          modelSelection: yield* scheduledModelSelection({
+            projectId: existing.projectId,
+            inherited: existing.modelSelection,
+            runtimeMode: existing.runtimeMode,
+            target: input.target,
+            boundThreadId: threadId,
+            caller: parent?.thread,
+          }),
           runtimeMode: existing.runtimeMode,
           interactionMode: existing.interactionMode,
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
         };
         const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
+          .upsert(upsertInput, {
+            requireUnbound:
+              input.target !== undefined &&
+              threadId === null &&
+              upsertInput.threadMode !== "new_thread",
+          })
           .pipe(
             Effect.mapError((error) =>
               failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
@@ -3048,7 +3165,7 @@ const make = Effect.gen(function* () {
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const target = yield* resolveTargetRechecking({
-        parent,
+        context: parent.thread,
         target: input.target,
         providers,
         cwd: yield* parentWorkspaceCwd(parent),
@@ -3452,7 +3569,7 @@ const make = Effect.gen(function* () {
                     .pipe(Effect.mapError(threadManagementFailure))
                 : null;
               const target = yield* resolveTargetRechecking({
-                parent,
+                context: parent.thread,
                 target:
                   committedThread === null
                     ? request.target
