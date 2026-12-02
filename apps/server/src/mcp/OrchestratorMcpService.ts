@@ -372,7 +372,11 @@ function listCapabilityModels(input: {
 }
 
 /** Names advertised slugs to retry with: same last `/` segment first, else a short list. */
-function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, requested: string) {
+function advertisedModelsHint(
+  models: ReadonlyArray<ServerProviderModel>,
+  requested: string,
+  reader: "agent" | "person",
+) {
   const lastSegment = (slug: string) => slug.slice(slug.lastIndexOf("/") + 1).toLowerCase();
   const wanted = lastSegment(requested);
   const close = models.filter((model) => lastSegment(model.slug) === wanted);
@@ -387,7 +391,9 @@ function advertisedModelsHint(models: ReadonlyArray<ServerProviderModel>, reques
     .slice(0, LISTED_MODEL_LIMIT);
   const omitted = models.length - listed.length;
   return `Advertised models: ${listed.map((model) => model.slug).join(", ")}${
-    omitted > 0 ? ` and ${omitted} more; orchestrator_capabilities with search finds them` : ""
+    omitted > 0
+      ? ` and ${omitted} more${reader === "agent" ? "; orchestrator_capabilities with search finds them" : ""}`
+      : ""
   }.`;
 }
 
@@ -442,7 +448,11 @@ export const withWorkspaceModels = (
 const withV = (version: string) => (version.startsWith("v") ? version : `v${version}`);
 
 /** A provider that lists no models accepts any slug. */
-export const requireAdvertisedModel = (provider: ServerProvider, model: string) => {
+export const requireAdvertisedModel = (
+  provider: ServerProvider,
+  model: string,
+  reader: "agent" | "person" = "agent",
+) => {
   if (provider.models.length === 0 || advertisedModel(provider, model) !== undefined) {
     return Effect.void;
   }
@@ -454,8 +464,8 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     failure(
       "model_unavailable",
       updateRequired === undefined
-        ? `Model ${model} is not advertised by provider ${provider.instanceId}. ${advertisedModelsHint(provider.models, model)}`
-        : `Model ${model} needs provider ${provider.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the provider's binary path at a newer install.`,
+        ? `Model ${model} is not advertised by provider ${provider.instanceId}. ${advertisedModelsHint(provider.models, model, reader)}`
+        : `Model ${model} needs provider ${provider.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. ${reader === "agent" ? "Ask the user to update" : "Update"} it or point the provider's binary path at a newer install.`,
     ),
   );
 };
@@ -571,7 +581,7 @@ export const validateCoordinatorTiers = Effect.fn("validateCoordinatorTiers")(fu
       );
     const suffixed = antigravitySuffixedModel(provider, tier.model);
     const model = suffixed?.model ?? tier.model;
-    yield* requireAdvertisedModel(provider, model);
+    yield* requireAdvertisedModel(provider, model, "person");
     const options =
       tier.options === undefined
         ? undefined

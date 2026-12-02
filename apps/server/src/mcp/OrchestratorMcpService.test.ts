@@ -6260,6 +6260,25 @@ describe("validateCoordinatorTiers", () => {
       );
       const model = yield* validate({ ...known, model: "unknown" }).pipe(Effect.flip);
       assert.match(model.message, /^coordinatorModelTiers\[1\]: Model unknown is not advertised/);
+      const crowded = providers.map((provider) => ({
+        ...provider,
+        models: Array.from({ length: 30 }, (_, index) => ({
+          ...provider.models[0]!,
+          slug: `model-${index}`,
+        })),
+        updateRequiredModels: [{ slug: "newer", name: "newer", minVersion: "2.0.0" }],
+      }));
+      const fail = (slug: string, reader?: "person") =>
+        OrchestratorMcpService.requireAdvertisedModel(crowded[0]!, slug, reader).pipe(Effect.flip);
+      const person = yield* OrchestratorMcpService.validateCoordinatorTiers(
+        [{ ...known, model: "unknown" }],
+        crowded,
+      ).pipe(Effect.flip);
+      assert.match(person.message, /^coordinatorModelTiers\[0\]: .*Advertised models: .* more\.$/);
+      assert.notInclude(person.message, "orchestrator_capabilities");
+      assert.include((yield* fail("unknown")).message, "orchestrator_capabilities with search");
+      assert.notInclude((yield* fail("newer", "person")).message, "Ask the user");
+      assert.include((yield* fail("newer")).message, "Ask the user");
       const options = yield* validate({ ...known, options: { effort: "high" } }).pipe(Effect.flip);
       assert.match(options.message, /^coordinatorModelTiers\[1\]: Model known .* rejected options/);
     }),
