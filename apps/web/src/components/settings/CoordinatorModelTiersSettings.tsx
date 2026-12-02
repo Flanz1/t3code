@@ -59,6 +59,8 @@ interface FailedSave {
   readonly tiers: ReadonlyArray<CoordinatorModelTier>;
   /** What failed, one line per environment that rejected the save. */
   readonly messages: ReadonlyArray<string>;
+  /** The save targeted several environments, so the summary names who rejected it. */
+  readonly multiple: boolean;
   /** The row the server named in its first rejection, if any. */
   readonly row: number | null;
   /** That row's message without the row prefix. */
@@ -106,6 +108,7 @@ export function CoordinatorModelTiersRow() {
           const labelled = targets.length > 1;
           setFailed({
             tiers: next,
+            multiple: labelled,
             row: first.row,
             rowMessage: first.text,
             messages: failures.map(({ label, message }) => {
@@ -183,7 +186,7 @@ export function CoordinatorModelTiersRow() {
       }
     >
       <div className="flex flex-col gap-1.5 pt-3 pb-2">
-        {failed !== null && (failed.row === null || mixed || targets.length > 1) ? (
+        {failed !== null && (failed.row === null || mixed || failed.multiple) ? (
           <p role="alert" className="text-xs whitespace-pre-line text-destructive-foreground">
             {failed.messages.join("\n")}
           </p>
