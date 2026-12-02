@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Mobile agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`, `high`, 50/50 `claudeAgent` / `antigravity`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `codex` / `gpt-6.2-sol` (`medium`) → `antigravity` / `gemini-4-hydrogen` (`high`).
 
 ## Ownership
 - Own `apps/mobile/` application logic, screens, navigation, remote server connection handling, and mobile tests/audits.

@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Server agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.2 Sol (`gpt-6.2-sol`, `reasoningEffort: "medium"`); escalate to Astra 6.2 (`high`) or Opus 5.5 (`medium`) for event-sourcing or lifecycle state-machine invariants.
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-sol` (`medium`) → `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`high`); escalate to Astra 6.2 (`high`) / Opus 5.5 (`medium`) for event-sourcing or lifecycle invariants.
 
 ## Ownership
 - Own `apps/server/` (event-sourced projections, MCP toolkits/handlers, `ThreadSettlementService`, `ThreadManagementService`, orchestration), `packages/provider-*`, `packages/source-control-*`, and `packages/issue-tracker-*`.

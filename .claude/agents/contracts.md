@@ -5,7 +5,7 @@ model: opus
 ---
 
 # Contracts & security agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Primary: Codex GPT-6.2 Astra (`gpt-6.2-astra`, `reasoningEffort: "high"`); alt: Claude Opus 5.5 (`claude-opus-5-5`, `medium`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-astra` (`high`) → `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`high`).
 
 ## Ownership
 - Own `packages/contracts/`, `packages/shared/`, `packages/client-runtime/`, `packages/secret-provider-*`, `packages/ssh/`, and `packages/tailscale/`.

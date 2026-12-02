@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Web agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Claude Sonnet 5.5 (`claude-sonnet-5-5`, `high`, 50/50 `claudeAgent` / `antigravity`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `codex` / `gpt-6.2-sol` (`medium`) → `antigravity` / `gemini-4-hydrogen` (`high`).
 
 ## Ownership
 - Own `apps/web/` application logic: hooks (`useThreadLifecycle`, etc.), state/store, `ChatHeader`, sidebar, `ProjectThreadsPanel` (Threads tab), Lineage rows/groups, keyboard shortcuts, and browser tests.

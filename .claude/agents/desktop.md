@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Desktop agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Default: Codex GPT-6.2 Sol (`gpt-6.2-sol`, `reasoningEffort: "medium"`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-sol` (`medium`) → `claude-sonnet-5-5` (`high`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`high`).
 
 ## Ownership
 - Own `apps/desktop/` (Electron main/preload, IPC, window/tray/menus, OS integration) and `native/` modules.
