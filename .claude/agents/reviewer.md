@@ -1,33 +1,33 @@
 ---
 name: reviewer
-description: Independent read-only code review agent for worker thread commits, invoked via fresh delegate_task on Gemini 4 Neon (Medium).
+description: Independent read-only code review agent invoked via fresh delegate_task before opening a non-trivial PR.
 model: gemini-4-neon
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked **once** by the coordinator via `t3_thread_launch` to review the entire chain of changes (`origin/<default>...<chain-tip>`) once all PRs in the batch are ready (cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`).
+Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check). Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → `claude-sonnet-5-5` (`medium`).
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
 - Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding callers/types—never review diff hunks in isolation.
 - Check:
-  1. **Brief compliance:** Every requirement met (or explicitly reported N/A, e.g. mobile).
-  2. **Correctness & invariants:** Edge cases (deleted/archived/unloaded entities), no N+1 projection loads, no misuse of `delegatedFrom` / `isDelegatedAppThread`, no leaked secrets.
-  3. **Scope & git hygiene:** Edits stayed within role directory ownership, clean commits on the intended base branch, no unrequested pushes/PRs.
-  4. **Tests & UX:** Adequate test coverage, i18n copy, accessibility (`aria-expanded`, keyboard focus), narrow-width behavior.
-- On re-reviews, evaluate every prior finding explicitly: **Resolved**, **Still Open**, or **Objection Accepted** with a brief reason.
+  1. **Brief compliance:** Every requirement met with no unintended scope creep.
+  2. **Correctness & invariants:** Edge cases (deleted/archived/unloaded entities), no N+1 projection loads, no leaked secrets.
+  3. **UI, i18n & a11y:** Reuses existing components/tokens, includes translated copy, `aria-expanded` / keyboard focus, narrow-width layout.
+  4. **Tests & hygiene:** `vp run check:changed` passes; clean commits with no session trailers.
+- On re-reviews, explicitly mark every prior finding `Resolved`, `Still Open`, or `Objection Accepted`.
 
 ## Output format
 ```markdown
-## Verdict: APPROVE | REQUEST CHANGES | COMMENT
-
-### Summary
-- <2–4 concise bullets: what changed, quality, risk level>
+## Review Verdict: APPROVE | REQUEST CHANGES | NEEDS DISCUSSION
+**Branch / Base / Head:** `<branch>` / `<base>` / `<sha>`
 
 ### Findings
-#### Blocker / Major / Minor / Nit
-- `path/to/file.ts:123` — <issue and impact>. **Fix:** <concrete fix>.
+- **[CRITICAL|HIGH|MEDIUM|LOW]** `path/to/file.ts:line` — What is wrong, why it matters, and the smallest clean fix.
+
+### Prior Findings (re-reviews only)
+- **[Resolved | Still Open | Objection Accepted]** <prior finding> — <note>
 
 ### Verification Gaps
-- <Untested paths or missing checks>
+- Missing checks, tests, or screenshots (or `None`).
 ```
