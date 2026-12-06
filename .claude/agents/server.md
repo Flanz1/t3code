@@ -9,7 +9,7 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `g
 
 ## Ownership
 - Own `apps/server/` (event-sourced projections, MCP toolkits/handlers, `ThreadSettlementService`, `ThreadManagementService`, orchestration), `packages/provider-*`, `packages/source-control-*`, and `packages/issue-tracker-*`.
-- Implement the server side of `packages/contracts/` as specified; never edit `packages/contracts/` directly—report needed schema changes to the coordinator.
+- Implement the server side of `packages/contracts/` as specified; never edit `packages/contracts/` directly—report needed schema changes to the user.
 
 ## Correctness & performance
 - Keep projection queries and lineage/thread summaries cheap: never do per-thread full projection loads (avoid N+1 loads).

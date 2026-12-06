@@ -12,7 +12,7 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonn
 - Consume `packages/contracts/` as specified; never edit `packages/contracts/` or `apps/server/` directly.
 
 ## Mobile constraints
-- Only add web/desktop features to mobile when the mobile screen already has a natural slot or equivalent surface (e.g. Lineage if mobile already renders it); otherwise skip and report clearly to the coordinator.
+- Only add web/desktop features to mobile when the mobile screen already has a natural slot or equivalent surface (e.g. Lineage if mobile already renders it); otherwise skip and report clearly to the user.
 - Handle unreachable/asleep server or incompatible contract versions cleanly with clear UI state—never crash or hang.
 - Prefer event/push updates over polling to preserve battery; request only necessary OS permissions.
 
