@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Web agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`).
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
 - Own `apps/web/` application logic: hooks (`useThreadLifecycle`, etc.), state/store, `ChatHeader`, sidebar, `ProjectThreadsPanel` (Threads tab), Lineage rows/groups, keyboard shortcuts, and browser tests.
@@ -16,4 +16,4 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonn
 - Persist per-device UI preferences (e.g. collapsed section state) consistently with existing sidebar storage.
 - Handle missing/archived/deleted/unloaded thread references cleanly.
 - Include translated/i18n copy, `aria-expanded` / keyboard focus where applicable, and narrow-width behavior.
-- Add or update browser tests and verify in the running web app (capture screenshots when requested).
+- Add or update targeted browser tests; run only targeted checks locally (subject to the `AGENTS.md` idle gate) and let the PR's GitHub Actions run full CI (verify in the running app / capture screenshots when requested or when PC is idle).

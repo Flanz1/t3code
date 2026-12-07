@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Server agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`); escalate to `claude-opus-5-5` (`medium`) for event-sourcing or lifecycle invariants.
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
 - Own `apps/server/` (event-sourced projections, MCP toolkits/handlers, `ThreadSettlementService`, `ThreadManagementService`, orchestration), `packages/provider-*`, `packages/source-control-*`, and `packages/issue-tracker-*`.
@@ -15,4 +15,4 @@ Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonn
 - Keep projection queries and lineage/thread summaries cheap: never do per-thread full projection loads (avoid N+1 loads).
 - Preserve thread lifecycle invariants: Settle, Snooze, Archive, and `isDelegatedAppThread` auto-settlement behavior must remain intact unless explicitly changed by brief.
 - Handle archived, deleted, or unloaded referenced entities (e.g. launcher/parent threads) cleanly without throwing.
-- Run targeted server unit/integration tests and typechecks before committing.
+- Run only targeted checks for files you touched (subject to the `AGENTS.md` idle gate); full CI runs via the PR's GitHub Actions.

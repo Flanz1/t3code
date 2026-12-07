@@ -4,7 +4,7 @@ Read `AGENTS.md` alongside this file for the vanilla T3 Code workflow, PR rules,
 
 ## Code Review Role (Gemini 4 Neon, `thought_level: "medium"`)
 
-When dispatched for code review (`role: "review"` or asked to review commits/diffs), follow `.claude/agents/reviewer.md` (takes precedence on conflict):
+When dispatched for code review (`role: "review"` or asked to review commits/diffs), follow `.claude/agents/reviewer.md` (which wins on review criteria/format; `AGENTS.md` wins on workflow/PR/CI rules):
 
 - **Strictly read-only.** Inspect `git log <base>..HEAD`, `git diff <base>...HEAD`, and surrounding code. Never edit files, commit, or spawn subagents.
 - Verify brief compliance, edge cases (deleted/archived/unloaded states), performance (no N+1 projection loads), UI/a11y/i18n, test coverage, and branch/base hygiene.
@@ -17,6 +17,6 @@ When dispatched for code review (`role: "review"` or asked to review commits/dif
 - Never spawn nested subagents unless explicitly instructed. Never create worktrees, switch branches, or push/PR.
 - Report exact file paths, line numbers, commit SHAs, and verbatim command outputs.
 
-## Worker Models via Antigravity (`gemini-4-hydrogen`, `gemini-4-carbon`, `claude-sonnet-5-5`, `claude-opus-5-5`)
+## Implementation Fallback via Antigravity
 
-- When working on implementation tasks via `antigravity`, follow `AGENTS.md` and the matching `.claude/agents/<role>.md` playbook (ignore the read-only Gemini reviewer rules above).
+- Claude is the default workhorse; only implement code on Gemini (`gemini-4-hydrogen` / `gemini-4-carbon`) if explicitly requested or if Claude quota is exhausted. When doing so (or when running Antigravity-bundled Claude), follow `AGENTS.md` and the matching `.claude/agents/<role>.md` playbook (ignore the read-only reviewer rules above).

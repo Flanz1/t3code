@@ -5,7 +5,7 @@ model: opus
 ---
 
 # Contracts & security agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`medium`).
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
 - Own `packages/contracts/`, `packages/shared/`, `packages/client-runtime/`, `packages/secret-provider-*`, `packages/ssh/`, and `packages/tailscale/`.

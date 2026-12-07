@@ -4,7 +4,7 @@ description: Independent read-only code review agent invoked via fresh delegate_
 ---
 
 # Code review agent instructions
-Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check) with `target: { providerInstanceId: "antigravity", model: "gemini-4-neon", options: {"thought_level": "medium"} }`. Fallback chain: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
+Extends `AGENTS.md` and `GEMINI.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on review criteria/format. Invoked via fresh `delegate_task` (`role: "review"`, cap: 1 review + max 1 re-check) using the review fallback chain in `AGENTS.md`. If invoked natively via Claude `Agent`, stop and ask the caller to dispatch via `delegate_task`.
 
 ## Operating rules
 - **Strictly read-only.** Never edit files, stage/commit, modify git state, or spawn subagents.
@@ -13,7 +13,7 @@ Extends `AGENTS.md` and `GEMINI.md` (takes precedence on conflict). Invoked via 
   1. **Brief compliance:** Every requirement met with no unintended scope creep.
   2. **Correctness & invariants:** Edge cases (deleted/archived/unloaded entities), no N+1 projection loads, no leaked secrets.
   3. **UI, i18n & a11y:** Reuses existing components/tokens, includes translated copy, `aria-expanded` / keyboard focus, narrow-width layout.
-  4. **Tests & hygiene:** `vp run check:changed` passes; clean commits with no session trailers.
+  4. **Tests & hygiene:** Targeted checks for touched files passed (full `check:changed` / CI runs locally if idle, on a remote host, or via the PR's GitHub Actions); clean commits with no session trailers.
 - On re-reviews, explicitly mark every prior finding `Resolved`, `Still Open`, or `Objection Accepted`.
 
 ## Output format

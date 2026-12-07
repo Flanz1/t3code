@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 # Mobile agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-sonnet-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-hydrogen` (`medium`).
+Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook wins on domain invariants.
 
 ## Ownership
 - Own `apps/mobile/` application logic, screens, navigation, remote server connection handling, and mobile tests/audits.
