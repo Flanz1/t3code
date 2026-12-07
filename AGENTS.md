@@ -159,7 +159,7 @@ Read the matching doc before changing code in that area; code review enforces th
 
 # Fork workflow (Flanz1/t3code — Vanilla T3 Code)
 
-Domain playbooks live in `.claude/agents/`.
+Claude and Gemini/Antigravity only (Claude is the workhorse; Gemini is the checker/reviewer). Domain playbooks live in `.claude/agents/`.
 
 ## Working Model
 - Work directly on the user's request in the current thread and worktree—do **not** launch extra top-level threads via `t3_thread_launch` unless the user explicitly asks for a new thread.
@@ -180,9 +180,9 @@ Domain playbooks live in `.claude/agents/`.
 - Never log, commit, or print auth tokens, cookies, API keys, pairing tokens, SSH keys, or signing secrets.
 
 ## Subagents & Code Review
-- **Subagents:** Use native subagents for same-provider default subtasks (Claude `Agent` with `run_in_background: false`; Codex `spawn_agent`; Antigravity `invoke_subagent`), or `delegate_task` for cross-provider/custom options (call `orchestrator_capabilities` once per thread first). Prefer cheap models for lookups/smoke tests: `antigravity` / `gemini-3.8-flash` (`medium`) → `claudeAgent` / `claude-haiku-5-5` (`medium`) → `codex` / `gpt-6.1-sol` (`low`). Subagents never spawn nested subagents, create worktrees, or push commits.
+- **Subagents:** Use native subagents for same-provider default subtasks (Claude `Agent` with `run_in_background: false`; Antigravity `invoke_subagent`), or `delegate_task` for cross-provider/custom options (call `orchestrator_capabilities` once per thread first). Prefer cheap models for lookups/smoke tests: `antigravity` / `gemini-3.8-flash` (`medium`) → `claudeAgent` / `claude-haiku-5-5` (`medium`). Subagents never spawn nested subagents, create worktrees, or push commits.
 - **Pre-PR code review:** For non-trivial changes (skip trivial docs/copy/config tweaks), launch **1** fresh read-only `delegate_task` (`role: "review"`, following `.claude/agents/reviewer.md`):
-  - Fallback chain on quota limits: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → `codex` / `gpt-6.2-astra` (`reasoningEffort: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
+  - Fallback chain on quota limits: `antigravity` / `gemini-4-neon` (`thought_level: "medium"`) → (`claudeAgent` / `antigravity`) `claude-sonnet-5-5` (`medium`).
   - Cap at **1 review + max 1 re-check** (fresh `delegate_task`, never `t3_thread_send`; skip re-check for trivial nits/test-only fixes).
 
 ## CI & Reporting

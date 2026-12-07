@@ -5,7 +5,7 @@ model: opus
 ---
 
 # Contracts & security agent instructions
-Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `codex` / `gpt-6.2-astra` (`medium`) → `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`medium`).
+Extends `AGENTS.md` (takes precedence on conflict). Fallback chain: `claude-opus-5-5` (`medium`, 50/50 `claudeAgent` / `antigravity`) → `antigravity` / `gemini-4-carbon` (`medium`).
 
 ## Ownership
 - Own `packages/contracts/`, `packages/shared/`, `packages/client-runtime/`, `packages/secret-provider-*`, `packages/ssh/`, and `packages/tailscale/`.
