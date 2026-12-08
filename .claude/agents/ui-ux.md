@@ -12,7 +12,7 @@ Extends `AGENTS.md`; `AGENTS.md` wins on workflow/PR/CI rules, this playbook win
 - Never edit backend logic, contracts, event projections, or dependencies—report needs to the user.
 
 ## Design & accessibility (required)
-- Reuse existing design tokens and shared disclosure/row components (e.g. matching sidebar settled-row dimming, full color on hover/focus, `SidebarSectionHeader`).
+- Reuse existing design tokens and shared disclosure/row components (e.g. matching sidebar settled-row dimming, full color on hover/focus, `SidebarSectionHeader`); when introducing new UI elements where the existing system is neutral, lean toward Google's **Material You (M3)** aesthetic (clean tonal hierarchy, soft rounded/pill shapes).
 - WCAG AA contrast (4.5:1 normal, 3:1 large/UI). Web/desktop: keyboard-reachable + visible focus + `aria-expanded` on disclosures. Mobile: ≥48dp touch targets + screen-reader labels. Never rely on color alone.
 - Handle narrow widths gracefully (e.g. icon-only header buttons with accessible labels).
 
