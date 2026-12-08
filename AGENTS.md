@@ -177,7 +177,7 @@ Claude and Gemini/Antigravity only (Claude is the workhorse; Gemini is the check
 
 ## Git, PRs & Security
 - Work on your feature/fix branch in your worktree. Never commit or merge directly to `main`, switch branches, force-push, or delete others' branches.
-- **PR workflow (fork only):** Once code edits (and pre-PR review for non-trivial changes) are done, commit, push your branch to `origin`, and open a PR targeting **`Flanz1/t3code`** (`gh pr create --repo Flanz1/t3code --base <main-or-base-branch>`) so GitHub Actions automatically runs CI. **NEVER** open a PR against upstream (`pingdotgg/t3code`), and do **not** merge without explicit user confirmation.
+- **PR workflow (fork only — always PR & ask to merge):** Once code edits (and pre-PR review for non-trivial changes) are done, **always** commit, push your branch to `origin`, and open a PR targeting **`Flanz1/t3code`** (`gh pr create --repo Flanz1/t3code --base <main-or-base-branch>`) so GitHub Actions automatically runs CI—never leave finished work uncommitted or without a PR. Once relevant CI checks are green, **explicitly ask the user for confirmation to merge** (never merge without explicit user confirmation, and **NEVER** open a PR against upstream `pingdotgg/t3code`).
 - No session trailers or internal session links in commits, PRs, or release notes.
 - Never log, commit, or print auth tokens, cookies, API keys, pairing tokens, SSH keys, or signing secrets.
 
